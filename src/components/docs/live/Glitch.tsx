@@ -13,18 +13,37 @@ import * as WebGL from "@/lib/Glitch/GlitchVanilla";
 import * as WebGPU from "@/lib/Glitch/GlitchWebGPU";
 import { useLiveRenderer } from "@/components/docs/live-renderer";
 
+type GlitchColor = WebGL.GlitchColor;
+type GlitchFit = WebGL.GlitchFit;
 type GlitchInstance = WebGL.GlitchInstance;
+type GlitchMedia = WebGL.GlitchMedia;
 type GlitchOptions = WebGL.GlitchOptions;
+type GlitchPreset = WebGL.GlitchPreset;
+type GlitchTrigger = WebGL.GlitchTrigger;
 
 export interface GlitchProps extends GlitchOptions {
-  children: ReactNode;
+  children?: ReactNode;
+  fixed?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
 
 const emptySubscribe = () => () => {};
 
-export function Glitch({ children, className, style, ...options }: GlitchProps) {
+const fill = {
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+} as const;
+
+export function Glitch({
+  children,
+  fixed = false,
+  className,
+  style,
+  ...options
+}: GlitchProps) {
   const renderer = useLiveRenderer();
   const engine = renderer === "webgpu" ? WebGPU : WebGL;
   const { createGlitch, supportsHtmlInCanvas } = engine;
@@ -46,15 +65,15 @@ export function Glitch({ children, className, style, ...options }: GlitchProps) 
     supportsHtmlInCanvas,
     () => false,
   );
-  const native = supported && !failed;
+  const hasContent = children !== undefined && children !== null;
+  const behind = Boolean(options.src || options.media);
+  const native = supported && !failed && hasContent && !behind;
 
   useEffect(() => {
-    const source = sourceRef.current;
-    const content = contentRef.current;
     const output = outputRef.current;
-    if (!source || !content || !output) return;
+    if (!output) return;
     instanceRef.current = createGlitch(
-      { source, content, output },
+      { source: sourceRef.current, content: contentRef.current, output },
       initialOptions,
     );
     if (native && !instanceRef.current) setFailed(true);
@@ -68,61 +87,70 @@ export function Glitch({ children, className, style, ...options }: GlitchProps) 
     instanceRef.current?.setOptions(options);
   });
 
+  const content = hasContent ? (
+    <div
+      ref={contentRef}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        overflow: "auto",
+      }}
+    >
+      {children}
+    </div>
+  ) : null;
+
   return (
-    <div key={renderer} className={className} style={{ position: "relative", ...style }}>
-      <canvas
-        ref={sourceRef}
-        // @ts-expect-error experimental html-in-canvas attribute
-        layoutsubtree="true"
-        suppressHydrationWarning
-        style={
-          native
-            ? { position: "absolute", inset: 0, width: "100%", height: "100%" }
-            : { display: "none" }
-        }
-      >
-        {native ? (
-          <div
-            ref={contentRef}
-            style={{
-              position: "relative",
-              width: "100%",
-              height: "100%",
-              overflow: "auto",
-            }}
-          >
-            {children}
-          </div>
-        ) : null}
-      </canvas>
-      {!native ? (
-        <div
-          ref={contentRef}
-          style={{
-            position: "relative",
-            width: "100%",
-            height: "100%",
-            overflow: "auto",
-          }}
+    <div key={renderer}
+      className={className}
+      style={
+        fixed
+          ? {
+              position: "fixed",
+              inset: 0,
+              zIndex: behind ? -1 : 50,
+              pointerEvents: hasContent ? undefined : "none",
+              isolation: "isolate",
+              ...style,
+            }
+          : { position: "relative", isolation: "isolate", ...style }
+      }
+    >
+      {native ? (
+        <canvas
+          ref={sourceRef}
+          // @ts-expect-error experimental html-in-canvas attribute
+          layoutsubtree="true"
+          suppressHydrationWarning
+          style={fill}
         >
-          {children}
-        </div>
-      ) : null}
+          {content}
+        </canvas>
+      ) : (
+        content
+      )}
       <canvas
         ref={outputRef}
         aria-hidden
         style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
+          ...fill,
           pointerEvents: "none",
+          zIndex: behind && hasContent ? -1 : undefined,
         }}
       />
     </div>
   );
 }
 
-export type { GlitchInstance, GlitchOptions };
+export type {
+  GlitchColor,
+  GlitchFit,
+  GlitchInstance,
+  GlitchMedia,
+  GlitchOptions,
+  GlitchPreset,
+  GlitchTrigger,
+};
 
 export default Glitch;

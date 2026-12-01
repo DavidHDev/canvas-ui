@@ -35,7 +35,6 @@ export const LIGHT_VIDEOS = new Set([
   "/assets/videos/decrypt-reveal.webm",
   "/assets/videos/displacement.webm",
   "/assets/videos/flame-wrap.webm",
-  "/assets/videos/force-field.webm",
   "/assets/videos/frost.webm",
   "/assets/videos/glitch.webm",
   "/assets/videos/glyph-rain.webm",
@@ -180,9 +179,9 @@ export const COMPONENTS: ComponentEntry[] = [
     href: "/docs/components/force-field",
     name: "Force Field",
     description:
-      "An energy shield covers the page. Clicks set off shockwaves that bend the content beneath.",
+      "An energy shield frames the page and leaves the middle clear. Clicks send shockwaves through the lattice.",
     video: "/assets/videos/force-field.webm",
-    support: "html-in-canvas",
+    support: "both",
     isNew: true,
   },
   {
@@ -213,9 +212,9 @@ export const COMPONENTS: ComponentEntry[] = [
     href: "/docs/components/glitch",
     name: "Glitch",
     description:
-      "Broadcast glitch bursts tear the page into shifted slices with RGB splits, then settle back.",
+      "Tears, color splits, datamosh and pixel stretch hit a page, image or video in bursts, then settle back.",
     video: "/assets/videos/glitch.webm",
-    support: "html-in-canvas",
+    support: "both",
   },
   {
     href: "/docs/components/glyph-rain",
@@ -307,6 +306,15 @@ export const COMPONENTS: ComponentEntry[] = [
       "Content below a set line breaks into fine sand that reassembles as you scroll.",
     video: "/assets/videos/particle-scroll.webm",
     support: "html-in-canvas",
+  },
+  {
+    href: "/docs/components/particle-select",
+    name: "Particle Select",
+    description:
+      "A select whose menu builds itself out of pixels, dither or ASCII, and pours back into the value when you pick.",
+    video: "/assets/videos/particle-select.webm",
+    support: "both",
+    isNew: true,
   },
   {
     href: "/docs/components/peel",

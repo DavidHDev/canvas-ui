@@ -259,7 +259,7 @@ function CopyCodeButton({ snippet }: { snippet: DemoSnippet }) {
     const code = [
       `import { ${snippet.component} } from "@/components/canvasui/${snippet.component}";`,
       "",
-      buildConfiguredJsx(snippet.component, snippet.props),
+      buildConfiguredJsx(snippet.component, snippet.props, snippet.selfClosing),
       "",
     ].join("\n");
     try {

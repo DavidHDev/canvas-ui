@@ -78,7 +78,7 @@ export interface DemoControlsProps<S extends ControlSchema> {
   presets?: DemoPreset<S>[];
   onReset?: () => void;
   portal?: boolean;
-  snippet?: { component: string; props: Record<string, unknown> };
+  snippet?: { component: string; props: Record<string, unknown>; selfClosing?: boolean };
 }
 
 export function DemoControls<S extends ControlSchema>({

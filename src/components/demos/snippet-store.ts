@@ -1,6 +1,8 @@
 export interface DemoSnippet {
   component: string;
   props: Record<string, unknown>;
+  /** The component takes no children (a control rather than a wrapper). */
+  selfClosing?: boolean;
 }
 
 let current: DemoSnippet | null = null;
@@ -34,11 +36,13 @@ function fmtJsxProp(key: string, value: unknown): string | null {
 export function buildConfiguredJsx(
   component: string,
   props: Record<string, unknown>,
+  selfClosing = false,
 ) {
   const lines = Object.entries(props)
     .map(([key, value]) => fmtJsxProp(key, value))
     .filter((line): line is string => line !== null)
     .map((line) => `  ${line}`);
+  if (selfClosing) return [`<${component}`, ...lines, `/>`].join("\n");
   return [
     `<${component}`,
     ...lines,

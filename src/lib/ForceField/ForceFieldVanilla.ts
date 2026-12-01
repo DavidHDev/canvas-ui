@@ -5,103 +5,57 @@ import { resolveOptions } from "../options";
 
 export type ForceFieldShape = "hexagon" | "triangle" | "square";
 
-export type ForceFieldGridReveal = "always" | "hover" | "click" | "both";
+export type ForceFieldLayer = "page" | "background" | "foreground";
 
 export interface ForceFieldOptions {
-  /** Cell shape of the energy lattice. */
+  /** "page" draws the live content into the field so shockwaves can bend it (html-in-canvas; elsewhere it falls back to "foreground"). "background" sits behind the content, "foreground" over it. */
+  layer?: ForceFieldLayer;
+  /** Cell shape of the lattice. */
   shape?: ForceFieldShape;
-  /** Field color as [r, g, b] in 0-1 range. */
+  /** Field color as [r, g, b] in the 0 to 1 range. */
   color?: [number, number, number];
-  /** Color of the dissolve edge glow as [r, g, b] in 0-1 range. */
-  edgeColor?: [number, number, number];
-  /** Overall field opacity (0 to 1). */
-  opacity?: number;
-  /** Cells across the shorter screen axis (4 to 80). */
+  /** Overall strength of the field (0 to 1). */
+  intensity?: number;
+  /** Cells across the shorter side (4 to 80). */
   cellScale?: number;
-  /** Thickness of the lattice lines (0.005 to 0.2). */
-  lineWidth?: number;
-  /** Brightness of the lattice grid (0 to 1). */
-  gridOpacity?: number;
-  /** How the lattice is revealed: always visible, near the cursor, by click ripples, or both. */
-  gridReveal?: ForceFieldGridReveal;
-  /** Brightness of the revealed lattice in hover/click/both modes (0 to 3). */
-  gridRevealStrength?: number;
-  /** Radius of the hover reveal in CSS pixels (60 to 800). */
-  gridRevealRadius?: number;
-  /** Fade smoothness of the reveal edge (0.02 to 1). */
-  gridFade?: number;
-  /** Random per-cell flash speed (0 to 4). */
-  flashSpeed?: number;
-  /** Random per-cell flash brightness (0 to 1). */
-  flashIntensity?: number;
-  /** Scale of the drifting energy noise (0.5 to 12). */
-  flowScale?: number;
-  /** Drift speed of the energy noise (0 to 4). */
-  flowSpeed?: number;
-  /** Brightness of the energy noise (0 to 4). */
-  flowIntensity?: number;
-  /** Glow creeping in from the screen edges, the fresnel analog (0 to 4). */
+  /** How clear the middle stays. 0 spreads the field evenly, 1 keeps it to the edges (0 to 1). */
+  vignette?: number;
+  /** Visibility of the lattice lines at rest (0 to 1). */
+  lattice?: number;
+  /** Energy drifting through the cells, with a pulse running out to the rim now and then (0 to 1). */
+  flow?: number;
+  /** Cells flashing on at random (0 to 1). */
+  flicker?: number;
+  /** Glow along the edges of the element (0 to 1). */
   edgeGlow?: number;
-  /** How far the edge glow reaches into the screen (0.02 to 0.6). */
-  edgeFalloff?: number;
-  /** Reveal progress. 1 is fully materialized, 0 is gone (noise dissolve). */
-  reveal?: number;
-  /** Scale of the dissolve noise (0.5 to 12). */
-  dissolveScale?: number;
-  /** Width of the burning dissolve edge (0.005 to 0.2). */
-  dissolveWidth?: number;
-  /** Brightness of the dissolve edge (0 to 12). */
-  dissolveGlow?: number;
-  /** Expansion speed of click ripples in screens per second (0.1 to 4). */
+  /** Cells charge up as the cursor crosses them, then fade back (0 to 1). */
+  charge?: number;
+  /** Reach of the cursor in CSS pixels (40 to 600). */
+  chargeRadius?: number;
+  /** Brightness of click shockwaves (0 to 1). */
+  ripple?: number;
+  /** Shockwave speed multiplier. */
   rippleSpeed?: number;
-  /** Ring thickness of click ripples (0.01 to 0.4). */
-  rippleWidth?: number;
-  /** How softly ripple rings feather into the page, 0 is tight, 1 is airy (0 to 1). */
-  rippleBlend?: number;
-  /** Lifetime of one ripple in seconds (0.3 to 5). */
-  rippleDuration?: number;
-  /** Brightness of ripples and impact flashes (0 to 8). */
-  rippleIntensity?: number;
-  /** Max radius a ripple can reach, in screens (0.1 to 2). */
-  rippleMaxRadius?: number;
-  /** Radius of the cell flash burst around an impact (0 to 0.5). */
-  impactRadius?: number;
-  /** How much ripples push the page outward and warp the lattice (0 to 60). */
+  /** How far shockwaves bend the page, with layer "page" (0 to 1). */
   refraction?: number;
-  /** Chromatic aberration inside refracted rings (0 to 8). */
+  /** Color fringe where the page bends (0 to 1). */
   aberration?: number;
-  /** Living heat-haze shimmer that warps the page beneath the field (0 to 2). */
-  haze?: number;
-  /** Lattice reacts to the page: cells over bright content glow brighter (0 to 1). */
-  pageReact?: number;
-  /** Tints the page toward the field color, like looking through the shield (0 to 1). */
-  tint?: number;
-  /** Glow following the cursor (0 to 3). */
-  hoverGlow?: number;
-  /** Radius of the cursor glow in CSS pixels (40 to 600). */
-  hoverRadius?: number;
-  /** Cells light up when the cursor crosses them (0 to 2). */
-  hoverCharge?: number;
-  /** Fade the field out around the cursor instead of intensifying it. */
-  hideOnHover?: boolean;
-  /** How much the page dims beneath the field (0 to 1). */
-  dim?: number;
-  /** Bloom amount applied to bright field energy (0 to 3). */
+  /** Soft glow around bright energy (0 to 1). */
   bloom?: number;
-  /** Bloom brightness cutoff (0 to 1). */
-  bloomThreshold?: number;
-  /** Animated film grain over the field (0 to 1). */
-  grain?: number;
-  /** Spawn ripples on click (default true). */
+  /** 1 is fully there, 0 burns the field away through noise. */
+  reveal?: number;
+  /** Animation speed multiplier. */
+  speed?: number;
+  /** Send a shockwave on click. */
   clickRipples?: boolean;
   /** Called with the impact position in CSS pixels after each click. */
   onHit?: ((x: number, y: number) => void) | null;
 }
 
 export interface ForceFieldElements {
-  source: HTMLCanvasElement;
-  content: HTMLElement;
   output: HTMLCanvasElement;
+  source?: HTMLCanvasElement | null;
+  content?: HTMLElement | null;
 }
 
 export interface ForceFieldInstance {
@@ -112,52 +66,32 @@ export interface ForceFieldInstance {
 }
 
 const MAX_HITS = 10;
+const TRAIL = 16;
+const TRAIL_LIFE = 1.6;
+const PARALLAX = 0.15;
 
 const DEFAULTS: Required<Omit<ForceFieldOptions, "onHit">> & {
   onHit: ((x: number, y: number) => void) | null;
 } = {
+  layer: "page",
   shape: "hexagon",
   color: [0.15, 0.68, 1],
-  edgeColor: [0.5, 0.8, 1],
-  opacity: 0.9,
+  intensity: 0.7,
   cellScale: 16,
-  lineWidth: 0.03,
-  gridOpacity: 0.15,
-  gridReveal: "click",
-  gridRevealStrength: 1.5,
-  gridRevealRadius: 250,
-  gridFade: 0.35,
-  flashSpeed: 0.6,
-  flashIntensity: 0.1,
-  flowScale: 3,
-  flowSpeed: 0.5,
-  flowIntensity: 0,
-  edgeGlow: 0.2,
-  edgeFalloff: 0.18,
+  vignette: 0.85,
+  lattice: 0.4,
+  flow: 0.5,
+  flicker: 0.4,
+  edgeGlow: 0.4,
+  charge: 0.6,
+  chargeRadius: 140,
+  ripple: 0.6,
+  rippleSpeed: 1,
+  refraction: 0.5,
+  aberration: 0.3,
+  bloom: 0.5,
   reveal: 1,
-  dissolveScale: 3.5,
-  dissolveWidth: 0.05,
-  dissolveGlow: 6,
-  rippleSpeed: 0.5,
-  rippleWidth: 0.045,
-  rippleBlend: 1,
-  rippleDuration: 1.6,
-  rippleIntensity: 0.1,
-  rippleMaxRadius: 0.85,
-  impactRadius: 0.16,
-  refraction: 30,
-  aberration: 2.5,
-  haze: 0.5,
-  pageReact: 0,
-  tint: 0.1,
-  hoverGlow: 0.25,
-  hoverRadius: 350,
-  hoverCharge: 1.6,
-  hideOnHover: false,
-  dim: 0,
-  bloom: 1,
-  bloomThreshold: 0.3,
-  grain: 0.2,
+  speed: 1,
   clickRipples: true,
   onHit: null,
 };
@@ -186,53 +120,34 @@ in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 layout(location = 1) out vec4 outEmission;
 uniform sampler2D uContent;
+uniform float uHasContent;
 uniform vec2 uResolution;
+uniform float uDpr;
 uniform float uTime;
+uniform float uClock;
 uniform float uShape;
 uniform vec3 uColor;
-uniform vec3 uEdgeColor;
-uniform float uOpacity;
-uniform float uCellScale;
-uniform float uLineWidth;
-uniform float uGridOpacity;
-uniform float uGridRevealMode;
-uniform float uGridRevealStrength;
-uniform float uGridRevealRadius;
-uniform float uGridFade;
-uniform float uFlashSpeed;
-uniform float uFlashIntensity;
-uniform float uFlowScale;
-uniform float uFlowSpeed;
-uniform float uFlowIntensity;
+uniform float uIntensity;
+uniform float uCellPx;
+uniform float uVignette;
+uniform float uLattice;
+uniform float uFlow;
+uniform float uFlicker;
 uniform float uEdgeGlow;
-uniform float uEdgeFalloff;
-uniform float uReveal;
-uniform float uDissolveScale;
-uniform float uDissolveWidth;
-uniform float uDissolveGlow;
+uniform vec3 uMouse;
+uniform vec3 uTrail[16];
+uniform float uCharge;
+uniform float uChargeRadius;
 uniform vec2 uHitPos[10];
 uniform float uHitTime[10];
-uniform float uRippleSpeed;
-uniform float uRippleWidth;
+uniform float uRipple;
 uniform float uRippleDuration;
-uniform float uRippleIntensity;
-uniform float uRippleMaxRadius;
-uniform float uImpactRadius;
-uniform float uRippleBlend;
+uniform float uRippleReach;
 uniform float uRefraction;
 uniform float uAberration;
-uniform vec2 uMouse;
-uniform float uHoverGlow;
-uniform float uHoverRadius;
-uniform float uHoverCharge;
-uniform float uHideOnHover;
+uniform float uReveal;
+uniform float uLight;
 uniform float uScroll;
-uniform float uHaze;
-uniform float uPageReact;
-uniform float uTint;
-uniform float uDim;
-uniform float uHasContent;
-uniform float uPageLum;
 
 vec3 mod289v3(vec3 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
 vec4 mod289v4(vec4 x){ return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -288,16 +203,17 @@ float hash21(vec2 p){
   return fract(p.x * p.y);
 }
 
+/* each cell returns (distance metric, metric at the edge, cell center) in
+   lattice units, so whole cells can light up together */
 vec4 hexCell(vec2 p){
   const vec2 s = vec2(1.0, 1.7320508);
   vec4 hC = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
   vec4 h = vec4(p - hC.xy * s, p - (hC.zw + 0.5) * s);
   bool first = dot(h.xy, h.xy) < dot(h.zw, h.zw);
   vec2 local = first ? h.xy : h.zw;
-  vec2 id = first ? hC.xy : hC.zw + 0.5;
   vec2 cell = abs(local);
   float d = max(dot(cell, s * 0.5), cell.x);
-  return vec4(d, 0.5, id);
+  return vec4(d, 0.5, p - local);
 }
 
 vec4 triCell(vec2 p){
@@ -314,15 +230,14 @@ vec4 triCell(vec2 p){
       dot(w - vec2(1.0, 0.0), vec2(-0.8660254, -0.5))
     )
   );
-  return vec4(0.2886751 - d, 0.2886751, id * 2.0 + vec2(upper, 0.0));
+  vec2 c = id + mix(vec2(1.0 / 3.0), vec2(2.0 / 3.0), upper);
+  return vec4(0.2886751 - d, 0.2886751, vec2(c.x + c.y * 0.5, c.y * 0.8660254));
 }
 
 vec4 squareCell(vec2 p){
-  vec2 id = floor(p);
   vec2 f = fract(p) - 0.5;
   vec2 a = abs(f);
-  float d = max(a.x, a.y);
-  return vec4(d, 0.5, id);
+  return vec4(max(a.x, a.y), 0.5, p - f);
 }
 
 vec4 cellInfo(vec2 p){
@@ -331,160 +246,154 @@ vec4 cellInfo(vec2 p){
   return squareCell(p);
 }
 
-float cellFlash(vec2 id){
-  float rnd = hash21(id);
-  float phase = rnd * 6.2831;
-  float speed = 0.5 + rnd * 1.5;
-  return smoothstep(0.6, 1.0, sin(uTime * uFlashSpeed * speed + phase)) * uFlashIntensity;
+/* rounded-rectangle radius: 0 in the middle, 1 at the edges */
+float rimRadius(vec2 px){
+  vec2 q = abs(px / uResolution * 2.0 - 1.0);
+  q = q * q;
+  return sqrt(sqrt(q.x * q.x + q.y * q.y));
+}
+
+float vignette(float r){
+  float m = smoothstep(0.32, 1.0, r);
+  float c = 1.0 - uVignette;
+  return mix(c * sqrt(c), 1.0, m * m);
 }
 
 void main(){
-  vec2 frag = vUv * uResolution;
+  vec2 frag = gl_FragCoord.xy;
   float minAxis = min(uResolution.x, uResolution.y);
-  vec2 pageFrag = vec2(frag.x, frag.y - uScroll);
-  vec2 st = pageFrag / minAxis;
 
-  float dissolve = 0.0;
-  float revealMask = 1.0;
-  float dissolveEdge = 0.0;
-  if (uReveal < 0.999) {
-    dissolve = snoise(vec3(st * uDissolveScale, 3.7)) * 0.5 + 0.5;
-    float revealGate = uReveal * (1.0 + uDissolveWidth * 2.0) - uDissolveWidth;
-    revealMask = smoothstep(revealGate - uDissolveWidth, revealGate, 1.0 - dissolve);
-    revealMask = 1.0 - revealMask;
-    float edgeLow = smoothstep(revealGate - uDissolveWidth, revealGate - uDissolveWidth * 0.2, 1.0 - dissolve);
-    float edgeHigh = smoothstep(revealGate - uDissolveWidth * 0.15, revealGate, 1.0 - dissolve);
-    dissolveEdge = edgeLow * (1.0 - edgeHigh) * step(0.001, uReveal);
+  vec2 latticePx = frag - vec2(0.0, uScroll);
+  vec4 info = cellInfo(latticePx / uCellPx);
+  float edgePx = max(info.y - info.x, 0.0) * uCellPx;
+  vec2 cellLat = info.zw;
+  vec2 centerPx = cellLat * uCellPx + vec2(0.0, uScroll);
+  float key = hash21(floor(cellLat * 3.0 + 0.5) + 0.37);
+
+  float core = 1.0 - smoothstep(uDpr * 0.45, uDpr * 1.45, edgePx);
+  float halo = exp(-edgePx / (uDpr * 4.0));
+  float bevel = exp(-edgePx / (uCellPx * 0.16));
+
+  float t = uTime;
+  float breathe = snoise(vec3(cellLat * 0.21, t * 0.11)) * 0.07;
+  float rimCell = rimRadius(centerPx);
+  float mCell = vignette(rimCell + breathe);
+
+  float drift = t * 0.05;
+  float n1 = snoise(vec3(cellLat * 0.15 + vec2(drift, drift * 0.6), t * 0.09));
+  float n2 = snoise(vec3(cellLat * 0.36 - vec2(drift * 0.7, 0.0) + 11.0, t * 0.16));
+  float flowE = smoothstep(0.3, 0.9, (n1 * 0.65 + n2 * 0.35) * 0.5 + 0.5);
+  flowE = flowE * flowE * uFlow;
+
+  float front = fract(t / 6.5) * 1.5 - 0.15;
+  float pulseD = (rimCell + breathe * 0.5 - front) / 0.045;
+  float pulse = exp(-pulseD * pulseD) * (1.0 - smoothstep(0.85, 1.2, front)) * uFlow;
+
+  float slotT = t / 0.9 + key * 13.0;
+  float slot = floor(slotT);
+  float local = fract(slotT);
+  float fire = step(1.0 - 0.07 * uFlicker, hash21(vec2(key * 91.7, slot)));
+  float flick = fire * smoothstep(0.0, 0.05, local) * exp(-local * 4.0);
+
+  /* lines and fills add up separately: dark pages glow with both, light
+     pages ink mostly the lines so the cells stay clean */
+  float lineE = uLattice * mCell * 0.55 + flowE * 1.3 + pulse * 1.0 + flick * 1.6;
+  float fillE = flowE * 0.16 + pulse * 0.06 + flick * 0.35;
+  float lines = mCell * (core + halo * 0.2) * lineE;
+  float fills = mCell * bevel * fillE;
+
+  vec2 bd = min(frag, uResolution - frag) / uDpr;
+  float edge = 1.0 - (1.0 - exp(-bd.x / 60.0)) * (1.0 - exp(-bd.y / 60.0));
+  edge *= uEdgeGlow * (0.8 + 0.2 * sin(t * 0.9));
+  lines += edge * core * 0.35;
+  fills += edge * (0.12 + bevel * 0.1);
+
+  float chargeE = 0.0;
+  for (int i = 0; i < 16; i++) {
+    vec3 tp = uTrail[i];
+    float age = uClock - tp.z;
+    if (age < 0.0 || age > 1.6) continue;
+    float d = distance(centerPx, tp.xy) / uChargeRadius;
+    chargeE = max(chargeE, exp(-d * d * 2.2) * exp(-age * 2.6));
   }
+  float mdc = distance(centerPx, uMouse.xy) / uChargeRadius;
+  chargeE = max(chargeE, exp(-mdc * mdc * 2.2) * uMouse.z);
+  float md = distance(frag, uMouse.xy) / uChargeRadius;
+  float light = exp(-md * md * 1.4) * uMouse.z;
+  lines += ((core * 1.5 + halo * 0.4) * chargeE + core * light * 0.45) * uCharge;
+  fills += (bevel * chargeE * 0.3 + light * 0.05) * uCharge;
 
-  float ringContrib = 0.0;
-  float impactBoost = 0.0;
-  vec2 pushVec = vec2(0.0);
-  float sigma = uRippleWidth * mix(0.6, 2.6, uRippleBlend);
+  vec2 push = vec2(0.0);
   for (int i = 0; i < 10; i++) {
     float ht = uHitTime[i];
-    float elapsed = uTime - ht;
-    float isActive = step(0.0, ht) * step(0.0, elapsed) * step(elapsed, uRippleDuration);
-    if (isActive < 0.5) continue;
-    vec2 toHit = (pageFrag - uHitPos[i]) / minAxis;
-    float dist = length(toHit);
-    float ringR = min(elapsed * uRippleSpeed, uRippleMaxRadius);
-    float noiseD = snoise(vec3(st * 5.0, elapsed * 2.0 + float(i))) * 0.03 * (1.0 - uRippleBlend * 0.7);
-    float band = dist + noiseD - ringR;
-    float g = exp(-band * band / (2.0 * sigma * sigma));
-    float fade = 1.0 - smoothstep(uRippleDuration * 0.4, uRippleDuration, elapsed);
-    fade *= fade;
-    float radialFade = 1.0 - smoothstep(uRippleMaxRadius * 0.75, uRippleMaxRadius, ringR);
-    float contrib = g * fade * radialFade;
-    ringContrib += contrib;
-    float zone = smoothstep(uImpactRadius, 0.0, dist);
-    float zoneFade = 1.0 - smoothstep(0.0, uRippleDuration * 0.35, elapsed);
-    impactBoost += zone * zoneFade;
-    vec2 dir = dist > 0.0001 ? toHit / dist : vec2(0.0);
-    float core = smoothstep(0.0, sigma * 2.5, dist) * smoothstep(0.0, sigma * 1.5, ringR);
-    pushVec += dir * g * fade * radialFade * core;
-  }
-  ringContrib = min(ringContrib, 1.5);
-  impactBoost = min(impactBoost, 1.0);
-
-  vec2 fieldSt = st - pushVec * (uRefraction * 1.4 / minAxis);
-  vec4 info = cellInfo(fieldSt * uCellScale);
-  float lineDist = info.x;
-  float halfSize = info.y;
-  vec2 cellId = info.zw;
-  float line = smoothstep(halfSize - uLineWidth, halfSize, lineDist);
-  float flash = cellFlash(cellId);
-
-  float flowNoise = 0.0;
-  vec2 hazeVec = vec2(0.0);
-  if (uFlowIntensity > 0.001 || uHaze > 0.001) {
-    float t = uTime * uFlowSpeed;
-    float fn1 = snoise(vec3(st * uFlowScale, t * 0.5));
-    float fn2 = snoise(vec3(st * uFlowScale * 2.1 + 7.3, -t * 0.35));
-    flowNoise = (fn1 * 0.6 + fn2 * 0.4) * 0.5 + 0.5;
-    hazeVec = vec2(fn1, fn2) * uHaze;
+    float age = uClock - ht;
+    if (ht < -100.0 || age < 0.0 || age > uRippleDuration) continue;
+    float a = age / uRippleDuration;
+    float r = uRippleReach * (1.0 - pow(1.0 - a, 2.6));
+    float fade = pow(1.0 - a, 1.6);
+    float w = uCellPx * 0.8 + 12.0 * uDpr;
+    float dc = distance(centerPx, uHitPos[i]);
+    float bc = (dc - r) / w;
+    float cellRing = exp(-bc * bc) * fade;
+    float sparkle = step(dc, r) * exp(-(r - dc) / (uCellPx * 2.5))
+      * step(0.7, hash21(vec2(key * 37.0, floor(uClock * 14.0)))) * fade;
+    float flare = exp(-pow(dc / (uCellPx * 1.4), 2.0)) * exp(-age * 6.0);
+    vec2 toP = frag - uHitPos[i];
+    float dp = length(toP);
+    float bp = (dp - r) / (w * 0.7);
+    float wave = exp(-bp * bp);
+    vec2 dirP = dp > 0.5 ? toP / dp : vec2(0.0);
+    push += dirP * (-bp * wave) * fade * smoothstep(0.0, w, r);
+    lines += ((core + halo * 0.4) * (cellRing * 2.0 + sparkle * 1.4 + flare * 2.0)) * uRipple;
+    fills += (bevel * (cellRing * 0.4 + flare * 0.8 + sparkle * 0.35) + wave * fade * 0.3) * uRipple;
   }
 
-  vec2 bp = min(frag, uResolution - frag) / minAxis;
-  float rr = max(uEdgeFalloff, 0.02);
-  float hmix = clamp(0.5 + 0.5 * (bp.y - bp.x) / rr, 0.0, 1.0);
-  float edgeDist = mix(bp.y, bp.x, hmix) - rr * hmix * (1.0 - hmix);
-  float fresnel = pow(1.0 - smoothstep(0.0, uEdgeFalloff, edgeDist), 1.6) * uEdgeGlow;
+  vec2 st = frag / minAxis;
+  float revealMask = 1.0;
+  float burn = 0.0;
+  if (uReveal < 0.999) {
+    float n = snoise(vec3(st * 3.5, 3.7)) * 0.5 + 0.5;
+    float bw = 0.05;
+    float gate = uReveal * (1.0 + bw * 2.0) - bw;
+    revealMask = 1.0 - smoothstep(gate - bw, gate, 1.0 - n);
+    float lo = smoothstep(gate - bw, gate - bw * 0.2, 1.0 - n);
+    float hi = smoothstep(gate - bw * 0.15, gate, 1.0 - n);
+    burn = lo * (1.0 - hi) * step(0.001, uReveal);
+  }
 
-  vec2 pageMouse = vec2(uMouse.x, uMouse.y - uScroll);
-  vec2 mouseSt = pageMouse / minAxis;
-  float mouseD = distance(pageFrag, pageMouse);
-  float hover = exp(-mouseD * mouseD / (uHoverRadius * uHoverRadius * 0.5)) * uHoverGlow;
-  vec2 hoverCell = cellInfo(mouseSt * uCellScale).zw;
-  float sameCell = 1.0 - step(0.5, distance(hoverCell, cellId));
-  float charge = sameCell * uHoverCharge;
-  hover *= 1.0 - uHideOnHover;
-  charge *= 1.0 - uHideOnHover;
+  float gain = uIntensity * revealMask;
+  float e = (lines + fills) * gain;
 
-  float revealHover = (uGridRevealMode == 1.0 || uGridRevealMode == 3.0) ? 1.0 : 0.0;
-  float revealClick = (uGridRevealMode == 2.0 || uGridRevealMode == 3.0) ? 1.0 : 0.0;
-  float allowHover = max(revealHover, uGridRevealMode == 0.0 ? 1.0 : 0.0);
-  charge *= allowHover;
-  float hoverMask = 1.0 - smoothstep(uGridRevealRadius * (1.0 - uGridFade), uGridRevealRadius, mouseD);
-  hoverMask *= 1.0 - uHideOnHover;
-  float gridBoost = (revealHover * hoverMask + revealClick * impactBoost) * uGridRevealStrength;
-
-  float gridEnergy = line * (uGridOpacity + gridBoost + charge + flash + ringContrib * uRippleIntensity * 5.0);
-  float energy = gridEnergy * (0.35 + fresnel * 0.4)
-    + fresnel * 0.5
-    + flash * 0.5
-    + flowNoise * uFlowIntensity * (0.12 + fresnel * 0.25 + line * 0.15)
-    + hover * (0.25 + line * 0.75 * allowHover)
-    + ringContrib * uRippleIntensity;
-
-  float hide = 1.0 - uHideOnHover * (1.0 - smoothstep(uHoverRadius * 0.35, uHoverRadius * 1.4, mouseD));
-
-  vec2 warp = (-pushVec * uRefraction * 0.7 + hazeVec * 6.0) * revealMask * hide;
-  vec2 refr = warp;
-  vec2 cuv = vec2(vUv.x, 1.0 - vUv.y);
-  vec2 texel = 1.0 / uResolution;
-  vec2 baseUv = clamp(cuv + refr * texel * vec2(1.0, -1.0), 0.0, 1.0);
-  vec4 content;
+  vec2 uv = vec2(vUv.x, 1.0 - vUv.y);
+  vec4 content = vec4(0.0);
   if (uHasContent > 0.5) {
-    content = texture(uContent, baseUv);
-    float ab = uAberration * min(length(warp), 24.0) / 24.0;
+    vec2 offset = push * uRefraction * revealMask;
+    vec2 base = clamp(uv - offset / uResolution * vec2(1.0, -1.0), 0.0, 1.0);
+    content = texture(uContent, base);
+    float ab = uAberration * min(length(offset) / uDpr, 10.0) / 10.0;
     if (ab > 0.01) {
-      vec2 abOff = normalize(warp + vec2(1e-5)) * ab * texel * 3.0;
-      content.r = texture(uContent, clamp(baseUv + abOff, 0.0, 1.0)).r;
-      content.b = texture(uContent, clamp(baseUv - abOff, 0.0, 1.0)).b;
+      vec2 ao = normalize(offset + 1e-5) * ab * 2.5 * uDpr / uResolution * vec2(1.0, -1.0);
+      content.r = texture(uContent, clamp(base - ao, 0.0, 1.0)).r;
+      content.b = texture(uContent, clamp(base + ao, 0.0, 1.0)).b;
     }
-    if (uPageReact > 0.001) {
-      float pageL = dot(content.rgb, vec3(0.2126, 0.7152, 0.0722));
-      energy *= mix(1.0, 0.3 + pageL * 1.6, uPageReact * revealMask);
-    }
-  } else {
-    content = vec4(0.0);
   }
 
-  energy *= revealMask * hide;
+  vec3 hot = uColor * e + max(e - 0.75, 0.0) * 0.45 * (uColor + 0.5) + (uColor + 0.4) * burn * 2.0;
+  vec3 glow = hot / (1.0 + 0.5 * max(max(hot.r, hot.g), hot.b));
+  float glowA = clamp(max(max(glow.r, glow.g), glow.b), 0.0, 1.0);
+  vec3 darkCol = content.rgb + glow;
+  float darkA = max(content.a, glowA);
 
-  float dimEff = uDim * revealMask * (1.0 - hover * 0.5);
-  vec3 col = content.rgb * (1.0 - dimEff);
-  if (uTint > 0.001) {
-    vec3 membrane = uColor / max(max(uColor.r, max(uColor.g, uColor.b)), 0.001);
-    col *= mix(vec3(1.0), membrane * 0.92 + 0.08, uTint * revealMask);
-  }
+  vec3 ink = pow(uColor, vec3(1.5)) * 0.85;
+  float inkA = clamp((lines * 0.8 + fills * 0.4) * gain + burn, 0.0, 0.9);
+  vec3 lightCol = content.rgb * (1.0 - inkA) + ink * inkA;
+  float lightA = content.a * (1.0 - inkA) + inkA;
 
-  vec3 fieldGlow = uColor * energy * uOpacity;
-  vec3 dissolveGlow = uEdgeColor * dissolveEdge * uDissolveGlow * hide;
-
-  float dark = 1.0 - uPageLum;
-  float darkMix = clamp(dark * 1.4 - 0.2, 0.0, 1.0);
-  vec3 rawAdd = fieldGlow + dissolveGlow;
-  vec3 additive = rawAdd / (1.0 + 0.45 * max(max(rawAdd.r, rawAdd.g), rawAdd.b));
-  float aMax = max(max(additive.r, additive.g), additive.b);
-  vec3 inked = col * exp(-(vec3(aMax) - additive) * 1.7) * (1.0 - 0.18 * min(aMax, 1.0));
-  col = mix(inked, col + additive, darkMix);
-
-  float alpha = max(content.a, clamp(energy * uOpacity + dissolveEdge, 0.0, 1.0));
-  col = clamp(col, vec3(0.0), vec3(max(alpha, 0.001)));
+  float darkMix = clamp((1.0 - uLight) * 1.4 - 0.2, 0.0, 1.0);
+  float alpha = mix(lightA, darkA, darkMix);
+  vec3 col = min(mix(lightCol, darkCol, darkMix), vec3(alpha));
   outColor = vec4(col, alpha);
-  outEmission = vec4(rawAdd, 1.0);
+  outEmission = vec4(hot, 1.0);
 }`;
 
 const BRIGHT_FRAG = `#version 300 es
@@ -543,26 +452,21 @@ out vec4 outColor;
 uniform sampler2D uScene;
 uniform sampler2D uBloom;
 uniform float uBloomStrength;
-uniform float uGrain;
-uniform float uTime;
-uniform float uPageLum;
-float grainNoise(vec2 p, float t){
-  vec3 v = fract(vec3(p.xyx) * vec3(443.897, 441.423, 437.195) + t);
-  v += dot(v, v.yzx + 19.19);
-  return fract((v.x + v.y) * v.z) - 0.5;
-}
+uniform vec3 uColor;
+uniform float uLight;
 void main(){
   vec4 scene = texture(uScene, vUv);
   vec3 bloom = texture(uBloom, vUv).rgb * uBloomStrength;
-  float darkMix = clamp((1.0 - uPageLum) * 1.4 - 0.2, 0.0, 1.0);
   float bMax = max(max(bloom.r, bloom.g), bloom.b);
-  vec3 inked = scene.rgb * exp(-(vec3(bMax) - bloom) * 1.1) * (1.0 - 0.1 * min(bMax, 1.0));
-  vec3 col = mix(inked, scene.rgb + bloom, darkMix);
-  float bloomLum = dot(bloom, vec3(0.2126, 0.7152, 0.0722));
-  float alpha = clamp(scene.a + bloomLum, 0.0, 1.0);
-  float g = grainNoise(gl_FragCoord.xy, fract(uTime) + 0.1);
-  col += g * uGrain * (0.15 + alpha * 0.25);
-  col = clamp(col, vec3(0.0), vec3(max(alpha, 0.001)));
+  vec3 darkCol = scene.rgb + bloom;
+  float darkA = max(scene.a, clamp(bMax, 0.0, 1.0));
+  vec3 ink = pow(uColor, vec3(1.5)) * 0.85;
+  float inkA = clamp(bMax * 0.22, 0.0, 0.28);
+  vec3 lightCol = scene.rgb * (1.0 - inkA) + ink * inkA;
+  float lightA = scene.a * (1.0 - inkA) + inkA;
+  float darkMix = clamp((1.0 - uLight) * 1.4 - 0.2, 0.0, 1.0);
+  float alpha = mix(lightA, darkA, darkMix);
+  vec3 col = min(mix(lightCol, darkCol, darkMix), vec3(alpha));
   outColor = vec4(col, alpha);
 }`;
 
@@ -583,19 +487,14 @@ const SHAPE_INDEX: Record<ForceFieldShape, number> = {
   square: 2,
 };
 
-const REVEAL_INDEX: Record<ForceFieldGridReveal, number> = {
-  always: 0,
-  hover: 1,
-  click: 2,
-  both: 3,
-};
-
 export function createForceField(
   elements: ForceFieldElements,
   options: ForceFieldOptions = {},
 ): ForceFieldInstance | null {
   const config = { ...DEFAULTS, ...resolveOptions(DEFAULTS, options) };
-  const { source, content, output } = elements;
+  const { output } = elements;
+  const source = elements.source ?? null;
+  const content = elements.content ?? null;
 
   const gl = output.getContext("webgl2", {
     alpha: true,
@@ -611,51 +510,30 @@ export function createForceField(
     gl.getExtension("EXT_color_buffer_half_float"),
   );
 
-  const sourceCtx = source.getContext("2d") as ElementImageContext | null;
-  const paintable = source as PaintableCanvas;
+  const sourceCtx = source
+    ? (source.getContext("2d") as ElementImageContext | null)
+    : null;
+  const paintable = source as PaintableCanvas | null;
   const htmlInCanvas = Boolean(
     !isHtmlInCanvasBlocked() &&
+    source &&
+    content &&
     source.contains(content) &&
     sourceCtx &&
     typeof sourceCtx.drawElementImage === "function" &&
-    typeof paintable.requestPaint === "function",
+    typeof paintable?.requestPaint === "function",
   );
 
-  if (htmlInCanvas) prepareHtmlInCanvas(source, content);
+  if (htmlInCanvas) prepareHtmlInCanvas(source!, content!);
 
   let contentDirty = false;
-  let pageLum = 0;
   let wake = () => {};
 
-  function readPageLum(): number {
-    try {
-      const probe = document.createElement("canvas");
-      probe.width = probe.height = 1;
-      const pctx = probe.getContext("2d", { willReadFrequently: true });
-      if (!pctx) return 0;
-      let el: Element | null = content;
-      while (el instanceof Element) {
-        const bgColor = getComputedStyle(el).backgroundColor;
-        if (bgColor && bgColor !== "transparent") {
-          pctx.clearRect(0, 0, 1, 1);
-          pctx.fillStyle = bgColor;
-          pctx.fillRect(0, 0, 1, 1);
-          const d = pctx.getImageData(0, 0, 1, 1).data;
-          if (d[3] > 128) {
-            return (0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]) / 255;
-          }
-        }
-        el = el.parentElement;
-      }
-    } catch {}
-    return 0;
-  }
-
   if (htmlInCanvas) {
-    paintable.onpaint = () => {
+    paintable!.onpaint = () => {
       try {
         sourceCtx!.reset();
-        drawHtmlInCanvas(source, sourceCtx!, content, true);
+        drawHtmlInCanvas(source!, sourceCtx!, content!, true);
         contentDirty = true;
         wake();
       } catch {}
@@ -827,11 +705,48 @@ export function createForceField(
     upTargets.push(makeTarget(2, 2, false, true));
   }
 
+  const clamp = (value: number, min: number, max: number) =>
+    Math.min(Math.max(value, min), max);
+
+  /* page luminance, 0 dark to 1 light: the field glows on dark pages and
+     inks on light ones */
+  let pageLight = 0;
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = 1;
+  const probeCtx = probe.getContext("2d", { willReadFrequently: true });
+  function syncBacking() {
+    pageLight = 0;
+    if (!probeCtx) return;
+    let el: Element | null = content ?? output.parentElement ?? output;
+    while (el) {
+      const background = getComputedStyle(el).backgroundColor;
+      if (background && background !== "transparent") {
+        probeCtx.clearRect(0, 0, 1, 1);
+        probeCtx.fillStyle = background;
+        probeCtx.fillRect(0, 0, 1, 1);
+        const d = probeCtx.getImageData(0, 0, 1, 1).data;
+        if (d[3] > 128) {
+          pageLight = (0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]) / 255;
+          return;
+        }
+      }
+      el = el.parentElement;
+    }
+  }
+
   const hitPos = new Float32Array(MAX_HITS * 2);
   const hitTime = new Float32Array(MAX_HITS).fill(-999);
   let hitIndex = 0;
+  const trail = new Float32Array(TRAIL * 3);
+  for (let i = 0; i < TRAIL; i++) trail[i * 3 + 2] = -999;
+  let trailIndex = 0;
   let mouseX = -9999;
   let mouseY = -9999;
+  let mouseInside = false;
+  let mouseFade = 0;
+  let lastTrailX = -9999;
+  let lastTrailY = -9999;
+  let lastTrailTime = -999;
 
   let dpr = 1;
 
@@ -860,25 +775,29 @@ export function createForceField(
       resizeTarget(upTargets[i], up.width, up.height);
     }
     if (htmlInCanvas) {
-      const sourceWidth = Math.max(1, Math.round(source.clientWidth * dpr));
-      const sourceHeight = Math.max(1, Math.round(source.clientHeight * dpr));
-      if (
-        source.width !== sourceWidth ||
-        source.height !== sourceHeight
-      ) {
-        source.width = sourceWidth;
-        source.height = sourceHeight;
+      const sourceWidth = Math.max(1, Math.round(source!.clientWidth * dpr));
+      const sourceHeight = Math.max(1, Math.round(source!.clientHeight * dpr));
+      if (source!.width !== sourceWidth || source!.height !== sourceHeight) {
+        source!.width = sourceWidth;
+        source!.height = sourceHeight;
       }
-      paintable.requestPaint!();
+      paintable!.requestPaint!();
     }
   }
 
+  syncBacking();
   syncCanvasSize();
 
+  function pageMode() {
+    return htmlInCanvas && config.layer === "page";
+  }
+
+  /* outside page mode the capture stays on the source canvas, so switching
+     layer on a live instance never blanks the content */
   function uploadContent() {
     if (!htmlInCanvas || !contentDirty) return;
     contentDirty = false;
-    pageLum = readPageLum();
+    if (!pageMode()) return;
     gl!.bindTexture(gl!.TEXTURE_2D, contentTexture);
     gl!.texImage2D(
       gl!.TEXTURE_2D,
@@ -886,9 +805,9 @@ export function createForceField(
       gl!.RGBA,
       gl!.RGBA,
       gl!.UNSIGNED_BYTE,
-      source,
+      source!,
     );
-    sourceCtx!.clearRect(0, 0, source.width, source.height);
+    sourceCtx!.clearRect(0, 0, source!.width, source!.height);
   }
 
   function drawQuad() {
@@ -900,15 +819,18 @@ export function createForceField(
     gl!.bindTexture(gl!.TEXTURE_2D, texture);
   }
 
-  const clamp = (value: number, min: number, max: number) =>
-    Math.min(Math.max(value, min), max);
+  function rippleDuration() {
+    return 1.8 / clamp(config.rippleSpeed, 0.2, 4);
+  }
 
   let time = 3.7;
+  let clock = 10;
 
   function render() {
     uploadContent();
     const width = output.width;
     const height = output.height;
+    const [r, g, b] = config.color;
 
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, sceneTarget.framebuffer);
     gl!.viewport(0, 0, width, height);
@@ -916,64 +838,48 @@ export function createForceField(
     const fu = fieldPass.uniforms;
     bindTargetTexture(0, contentTexture);
     gl!.uniform1i(fu.uContent, 0);
+    gl!.uniform1f(fu.uHasContent, pageMode() ? 1 : 0);
     gl!.uniform2f(fu.uResolution, width, height);
+    gl!.uniform1f(fu.uDpr, dpr);
     gl!.uniform1f(fu.uTime, time);
+    gl!.uniform1f(fu.uClock, clock);
     gl!.uniform1f(fu.uShape, SHAPE_INDEX[config.shape] ?? 0);
-    gl!.uniform3f(fu.uColor, config.color[0], config.color[1], config.color[2]);
+    gl!.uniform3f(fu.uColor, r, g, b);
+    gl!.uniform1f(fu.uIntensity, clamp(config.intensity, 0, 1));
+    gl!.uniform1f(
+      fu.uCellPx,
+      Math.min(width, height) / clamp(config.cellScale, 4, 80),
+    );
+    gl!.uniform1f(fu.uVignette, clamp(config.vignette, 0, 1));
+    gl!.uniform1f(fu.uLattice, clamp(config.lattice, 0, 1));
+    gl!.uniform1f(fu.uFlow, clamp(config.flow, 0, 1));
+    gl!.uniform1f(fu.uFlicker, clamp(config.flicker, 0, 1));
+    gl!.uniform1f(fu.uEdgeGlow, clamp(config.edgeGlow, 0, 1));
     gl!.uniform3f(
-      fu.uEdgeColor,
-      config.edgeColor[0],
-      config.edgeColor[1],
-      config.edgeColor[2],
+      fu.uMouse,
+      mouseX * dpr,
+      height - mouseY * dpr,
+      mouseFade,
     );
-    gl!.uniform1f(fu.uOpacity, clamp(config.opacity, 0, 1));
-    gl!.uniform1f(fu.uCellScale, clamp(config.cellScale, 4, 80));
-    gl!.uniform1f(fu.uLineWidth, clamp(config.lineWidth, 0.005, 0.2));
-    gl!.uniform1f(fu.uGridOpacity, clamp(config.gridOpacity, 0, 1));
-    gl!.uniform1f(fu.uGridRevealMode, REVEAL_INDEX[config.gridReveal] ?? 2);
+    gl!.uniform3fv(fu.uTrail, trail);
+    gl!.uniform1f(fu.uCharge, clamp(config.charge, 0, 1));
     gl!.uniform1f(
-      fu.uGridRevealStrength,
-      clamp(config.gridRevealStrength, 0, 3),
+      fu.uChargeRadius,
+      clamp(config.chargeRadius, 40, 600) * dpr,
     );
-    gl!.uniform1f(
-      fu.uGridRevealRadius,
-      clamp(config.gridRevealRadius, 60, 800) * dpr,
-    );
-    gl!.uniform1f(fu.uGridFade, clamp(config.gridFade, 0.02, 1));
-    gl!.uniform1f(fu.uFlashSpeed, clamp(config.flashSpeed, 0, 4));
-    gl!.uniform1f(fu.uFlashIntensity, clamp(config.flashIntensity, 0, 1));
-    gl!.uniform1f(fu.uFlowScale, clamp(config.flowScale, 0.5, 12));
-    gl!.uniform1f(fu.uFlowSpeed, clamp(config.flowSpeed, 0, 4));
-    gl!.uniform1f(fu.uFlowIntensity, clamp(config.flowIntensity, 0, 4));
-    gl!.uniform1f(fu.uEdgeGlow, clamp(config.edgeGlow, 0, 4));
-    gl!.uniform1f(fu.uEdgeFalloff, clamp(config.edgeFalloff, 0.02, 0.6));
-    gl!.uniform1f(fu.uReveal, clamp(config.reveal, 0, 1));
-    gl!.uniform1f(fu.uDissolveScale, clamp(config.dissolveScale, 0.5, 12));
-    gl!.uniform1f(fu.uDissolveWidth, clamp(config.dissolveWidth, 0.005, 0.2));
-    gl!.uniform1f(fu.uDissolveGlow, clamp(config.dissolveGlow, 0, 12));
     gl!.uniform2fv(fu.uHitPos, hitPos);
     gl!.uniform1fv(fu.uHitTime, hitTime);
-    gl!.uniform1f(fu.uRippleSpeed, clamp(config.rippleSpeed, 0.1, 4));
-    gl!.uniform1f(fu.uRippleWidth, clamp(config.rippleWidth, 0.01, 0.4));
-    gl!.uniform1f(fu.uRippleBlend, clamp(config.rippleBlend, 0, 1));
-    gl!.uniform1f(fu.uRippleDuration, clamp(config.rippleDuration, 0.3, 5));
-    gl!.uniform1f(fu.uRippleIntensity, clamp(config.rippleIntensity, 0, 8));
-    gl!.uniform1f(fu.uRippleMaxRadius, clamp(config.rippleMaxRadius, 0.1, 2));
-    gl!.uniform1f(fu.uImpactRadius, clamp(config.impactRadius, 0, 0.5));
-    gl!.uniform1f(fu.uRefraction, clamp(config.refraction, 0, 60));
-    gl!.uniform1f(fu.uAberration, clamp(config.aberration, 0, 8));
-    gl!.uniform1f(fu.uHaze, clamp(config.haze, 0, 2));
-    gl!.uniform1f(fu.uPageReact, clamp(config.pageReact, 0, 1));
-    gl!.uniform1f(fu.uTint, clamp(config.tint, 0, 1));
-    gl!.uniform2f(fu.uMouse, mouseX * dpr, height - mouseY * dpr);
-    gl!.uniform1f(fu.uHoverGlow, clamp(config.hoverGlow, 0, 3));
-    gl!.uniform1f(fu.uHoverRadius, clamp(config.hoverRadius, 40, 600) * dpr);
-    gl!.uniform1f(fu.uHoverCharge, clamp(config.hoverCharge, 0, 2));
-    gl!.uniform1f(fu.uHideOnHover, config.hideOnHover ? 1 : 0);
-    gl!.uniform1f(fu.uScroll, content.scrollTop * dpr);
-    gl!.uniform1f(fu.uDim, clamp(config.dim, 0, 1));
-    gl!.uniform1f(fu.uHasContent, htmlInCanvas ? 1 : 0);
-    gl!.uniform1f(fu.uPageLum, pageLum);
+    gl!.uniform1f(fu.uRipple, clamp(config.ripple, 0, 1));
+    gl!.uniform1f(fu.uRippleDuration, rippleDuration());
+    gl!.uniform1f(fu.uRippleReach, Math.hypot(width, height) * 0.42);
+    gl!.uniform1f(fu.uRefraction, clamp(config.refraction, 0, 1) * 34 * dpr);
+    gl!.uniform1f(fu.uAberration, clamp(config.aberration, 0, 1));
+    gl!.uniform1f(fu.uReveal, clamp(config.reveal, 0, 1));
+    gl!.uniform1f(fu.uLight, pageLight);
+    gl!.uniform1f(
+      fu.uScroll,
+      (content ? content.scrollTop : 0) * dpr * PARALLAX,
+    );
     drawQuad();
 
     const bloomOn = config.bloom > 0.001;
@@ -983,10 +889,7 @@ export function createForceField(
       gl!.useProgram(brightPass.program);
       bindTargetTexture(0, sceneTarget.emissionTexture!);
       gl!.uniform1i(brightPass.uniforms.uScene, 0);
-      gl!.uniform1f(
-        brightPass.uniforms.uThreshold,
-        clamp(config.bloomThreshold, 0, 1),
-      );
+      gl!.uniform1f(brightPass.uniforms.uThreshold, 0.2);
       drawQuad();
 
       let src: Target = brightTarget;
@@ -1022,24 +925,24 @@ export function createForceField(
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
     gl!.viewport(0, 0, width, height);
     gl!.useProgram(compositePass.program);
+    const cu = compositePass.uniforms;
     bindTargetTexture(0, sceneTarget.texture);
-    gl!.uniform1i(compositePass.uniforms.uScene, 0);
+    gl!.uniform1i(cu.uScene, 0);
     bindTargetTexture(1, bloomOn ? upTargets[0].texture : sceneTarget.texture);
-    gl!.uniform1i(compositePass.uniforms.uBloom, 1);
+    gl!.uniform1i(cu.uBloom, 1);
     gl!.uniform1f(
-      compositePass.uniforms.uBloomStrength,
-      bloomOn ? clamp(config.bloom, 0, 3) : 0,
+      cu.uBloomStrength,
+      bloomOn ? clamp(config.bloom, 0, 1) * 1.6 : 0,
     );
-    gl!.uniform1f(compositePass.uniforms.uGrain, clamp(config.grain, 0, 1));
-    gl!.uniform1f(compositePass.uniforms.uTime, time);
-    gl!.uniform1f(compositePass.uniforms.uPageLum, pageLum);
+    gl!.uniform3f(cu.uColor, r, g, b);
+    gl!.uniform1f(cu.uLight, pageLight);
     drawQuad();
   }
 
   let raf = 0;
   let lastTime = performance.now();
   let lastDraw = 0;
-  let lastInput = 0;
+  let lastInput = -999;
   let destroyed = false;
   let running = false;
   let visible = true;
@@ -1055,24 +958,28 @@ export function createForceField(
     }
     const delta = Math.min((now - lastTime) / 1000, 1 / 30);
     lastTime = now;
-    if (!reducedMotion) time += delta;
+    clock += delta;
+    if (!reducedMotion) time += delta * clamp(config.speed, 0, 3);
+    const fadeTarget = mouseInside ? 1 : 0;
+    mouseFade += (fadeTarget - mouseFade) * (1 - Math.exp(-delta * 8));
+    if (Math.abs(fadeTarget - mouseFade) < 0.002) mouseFade = fadeTarget;
     let ripplesLive = false;
     for (let i = 0; i < MAX_HITS; i++) {
-      if (
-        hitTime[i] > -900 &&
-        time - hitTime[i] < config.rippleDuration + 0.3
-      ) {
+      if (hitTime[i] > -900 && clock - hitTime[i] < rippleDuration() + 0.1) {
         ripplesLive = true;
         break;
       }
     }
-    const active =
-      ripplesLive || now - lastInput < 500 || reducedMotion || contentDirty;
-    if (active || now - lastDraw >= 31) {
+    const busy =
+      ripplesLive ||
+      contentDirty ||
+      clock - lastInput < TRAIL_LIFE ||
+      mouseFade !== fadeTarget;
+    if (busy || reducedMotion || now - lastDraw >= 31) {
       render();
       lastDraw = now;
     }
-    if (reducedMotion && !contentDirty) {
+    if (reducedMotion && !busy) {
       running = false;
       return;
     }
@@ -1090,60 +997,102 @@ export function createForceField(
   start();
 
   function spawnHit(x: number, y: number) {
+    if (reducedMotion) return;
     const idx = hitIndex % MAX_HITS;
     hitIndex++;
     hitPos[idx * 2] = x * dpr;
-    hitPos[idx * 2 + 1] = output.height - y * dpr - content.scrollTop * dpr;
-    hitTime[idx] = time;
-    lastInput = performance.now();
+    hitPos[idx * 2 + 1] = output.height - y * dpr;
+    hitTime[idx] = clock;
     start();
-  }
-
-  function onPointerDown(event: PointerEvent) {
-    if (!config.clickRipples) return;
-    const rect = output.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    spawnHit(x, y);
-    config.onHit?.(x, y);
   }
 
   const rectCache = createRectCache(output);
 
-  function onPointerMove(event: PointerEvent) {
+  function localPoint(event: PointerEvent) {
     const rect = rectCache.current;
-    mouseX = event.clientX - rect.left;
-    mouseY = event.clientY - rect.top;
-    lastInput = performance.now();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top, rect };
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    if (!config.clickRipples) return;
+    const { x, y, rect } = localPoint(event);
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+    spawnHit(x, y);
+    config.onHit?.(x, y);
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    const { x, y, rect } = localPoint(event);
+    mouseInside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height;
+    if (!mouseInside) return;
+    mouseX = x;
+    mouseY = y;
+    lastInput = clock;
+    const moved = Math.hypot(x - lastTrailX, y - lastTrailY);
+    if (moved > 14 || (moved > 2 && clock - lastTrailTime > 0.06)) {
+      const idx = trailIndex % TRAIL;
+      trailIndex++;
+      trail[idx * 3] = x * dpr;
+      trail[idx * 3 + 1] = output.height - y * dpr;
+      trail[idx * 3 + 2] = clock;
+      lastTrailX = x;
+      lastTrailY = y;
+      lastTrailTime = clock;
+    }
     start();
   }
 
   function onPointerLeave() {
-    mouseX = -9999;
-    mouseY = -9999;
+    mouseInside = false;
+    start();
   }
 
-  content.addEventListener("pointerdown", onPointerDown);
-  content.addEventListener("pointermove", onPointerMove, { passive: true });
-  content.addEventListener("pointerleave", onPointerLeave);
+  /* with content, events come from it (so panels laid over the field don't
+     trigger it); without, the field listens to the window */
+  const pointerTarget: EventTarget = content ?? window;
+  const leaveTarget: EventTarget = content ?? document.documentElement;
+  pointerTarget.addEventListener("pointerdown", onPointerDown as EventListener);
+  pointerTarget.addEventListener("pointermove", onPointerMove as EventListener, {
+    passive: true,
+  });
+  leaveTarget.addEventListener("pointerleave", onPointerLeave);
 
   function onMotionChange() {
     reducedMotion = motionQuery.matches;
     start();
   }
   motionQuery.addEventListener("change", onMotionChange);
+
   function onScroll() {
-    lastInput = performance.now();
+    lastInput = clock;
     start();
   }
-  content.addEventListener("scroll", onScroll, { passive: true });
+  content?.addEventListener("scroll", onScroll, { passive: true });
+
+  let themeTimer = 0;
+  function onThemeShift() {
+    syncBacking();
+    window.clearTimeout(themeTimer);
+    themeTimer = window.setTimeout(() => {
+      syncBacking();
+      start();
+    }, 300);
+    start();
+  }
+  const themeObserver = new MutationObserver(onThemeShift);
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "style", "data-theme"],
+  });
+  const schemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  schemeQuery.addEventListener("change", onThemeShift);
 
   const observer = createCanvasResizeObserver(() => {
     syncCanvasSize();
     start();
   });
   observer.observe(output);
-  observer.observe(content);
+  if (content) observer.observe(content);
 
   let intersecting = true;
   function syncVisibility() {
@@ -1198,14 +1147,23 @@ export function createForceField(
       destroyed = true;
       rectCache.destroy();
       cancelAnimationFrame(raf);
+      window.clearTimeout(themeTimer);
       observer.disconnect();
       intersection.disconnect();
+      themeObserver.disconnect();
+      schemeQuery.removeEventListener("change", onThemeShift);
       document.removeEventListener("visibilitychange", syncVisibility);
       motionQuery.removeEventListener("change", onMotionChange);
-      content.removeEventListener("scroll", onScroll);
-      content.removeEventListener("pointerdown", onPointerDown);
-      content.removeEventListener("pointermove", onPointerMove);
-      content.removeEventListener("pointerleave", onPointerLeave);
+      content?.removeEventListener("scroll", onScroll);
+      pointerTarget.removeEventListener(
+        "pointerdown",
+        onPointerDown as EventListener,
+      );
+      pointerTarget.removeEventListener(
+        "pointermove",
+        onPointerMove as EventListener,
+      );
+      leaveTarget.removeEventListener("pointerleave", onPointerLeave);
       gl!.deleteTexture(contentTexture);
       gl!.deleteTexture(sceneTarget.texture);
       if (sceneTarget.emissionTexture)
@@ -1228,7 +1186,7 @@ export function createForceField(
         for (const shader of pass.shaders) gl!.deleteShader(shader);
       }
       gl!.deleteBuffer(quad);
-      if (htmlInCanvas) paintable.onpaint = null;
+      if (htmlInCanvas) paintable!.onpaint = null;
     },
   };
 }

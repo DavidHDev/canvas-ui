@@ -83,6 +83,7 @@ interface TopLevel {
 
 interface ModuleInfo {
   file: string;
+  mtime: number;
   sourceFile: ts.SourceFile;
   imports: Map<string, ImportBinding>;
   statements: TopLevel[];
@@ -139,8 +140,9 @@ function referencedNames(node: ts.Node): Set<string> {
 }
 
 function loadModule(file: string): ModuleInfo {
+  const mtime = fs.statSync(srcPath(file)).mtimeMs;
   const cached = moduleCache.get(file);
-  if (cached) return cached;
+  if (cached && cached.mtime === mtime) return cached;
   const text = fs.readFileSync(srcPath(file), "utf8");
   const sourceFile = ts.createSourceFile(
     file,
@@ -181,7 +183,7 @@ function loadModule(file: string): ModuleInfo {
     for (const name of entry.names) byName.set(name, entry);
   }
 
-  const info = { file, sourceFile, imports, statements, byName };
+  const info = { file, mtime, sourceFile, imports, statements, byName };
   moduleCache.set(file, info);
   return info;
 }

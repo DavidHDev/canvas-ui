@@ -7,6 +7,7 @@ import {
   createForceField,
   supportsHtmlInCanvas,
   type ForceFieldInstance,
+  type ForceFieldLayer,
   type ForceFieldOptions,
 } from "./ForceFieldVanilla";
 
@@ -23,36 +24,49 @@ function useSyncExternalStore<T>(
 }
 
 export interface ForceFieldProps extends ForceFieldOptions {
-  children: ComponentChildren;
+  children?: ComponentChildren;
+  fixed?: boolean;
   className?: string;
   style?: JSX.CSSProperties;
 }
 
 const emptySubscribe = () => () => {};
 
+const fill = {
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+} as const;
+
 export function ForceField({
   children,
+  fixed = false,
   className,
   style,
   ...options
 }: ForceFieldProps) {
-  const sourceRef = useRef<HTMLCanvasElement>(null);
+  const sourceRef = useRef<HTMLCanvasElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const outputRef = useRef<HTMLCanvasElement>(null);
   const instanceRef = useRef<ForceFieldInstance | null>(null);
   const [initialOptions] = useState(options);
   const [failed, setFailed] = useState(false);
 
-  const supported = useSyncExternalStore(emptySubscribe, supportsHtmlInCanvas);
-  const native = supported && !failed;
+  const supported = useSyncExternalStore(
+    emptySubscribe,
+    supportsHtmlInCanvas,
+  );
+  const hasContent = children !== undefined && children !== null;
+  const layer = options.layer ?? "page";
+  const native = supported && !failed && hasContent && layer === "page";
+  const behind = layer === "background";
 
   useEffect(() => {
-    const source = sourceRef.current;
-    const content = contentRef.current;
     const output = outputRef.current;
-    if (!source || !content || !output) return;
+    if (!output) return;
     instanceRef.current = createForceField(
-      { source, content, output },
+      { source: sourceRef.current, content: contentRef.current, output },
       initialOptions,
     );
     if (native && !instanceRef.current) setFailed(true);
@@ -71,58 +85,56 @@ export function ForceField({
     if (el) el.setAttribute("layoutsubtree", "true");
   }, []);
 
+  const content = hasContent ? (
+    <div
+      ref={contentRef}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        overflow: "auto",
+      }}
+    >
+      {children}
+    </div>
+  ) : null;
+
   return (
-    <div className={className} style={{ position: "relative", ...style }}>
-      <canvas
-        ref={sourceRefCallback}
-        style={
-          native
-            ? { position: "absolute", inset: 0, width: "100%", height: "100%" }
-            : { display: "none" }
-        }
-      >
-        {native ? (
-          <div
-            ref={contentRef}
-            style={{
-              position: "relative",
-              width: "100%",
-              height: "100%",
-              overflow: "auto",
-            }}
-          >
-            {children}
-          </div>
-        ) : null}
-      </canvas>
-      {!native ? (
-        <div
-          ref={contentRef}
-          style={{
-            position: "relative",
-            width: "100%",
-            height: "100%",
-            overflow: "auto",
-          }}
-        >
-          {children}
-        </div>
-      ) : null}
+    <div
+      className={className}
+      style={
+        fixed
+          ? {
+              position: "fixed",
+              inset: 0,
+              zIndex: behind ? -1 : 50,
+              pointerEvents: hasContent ? undefined : "none",
+              isolation: "isolate",
+              ...style,
+            }
+          : { position: "relative", isolation: "isolate", ...style }
+      }
+    >
+      {native ? (
+        <canvas ref={sourceRefCallback} style={fill}>
+          {content}
+        </canvas>
+      ) : (
+        content
+      )}
       <canvas
         ref={outputRef}
         aria-hidden
         style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
+          ...fill,
           pointerEvents: "none",
+          zIndex: behind && hasContent ? -1 : undefined,
         }}
       />
     </div>
   );
 }
 
-export type { ForceFieldInstance, ForceFieldOptions };
+export type { ForceFieldInstance, ForceFieldLayer, ForceFieldOptions };
 
 export default ForceField;

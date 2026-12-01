@@ -15,7 +15,7 @@ for (const directory of await readdir(path.join(root, "src/lib"), { withFileType
     if (source.includes("export function supportsHtmlInCanvas")) engines.push({ name, file });
   }
 }
-assert.equal(engines.length, 58, "Include every HTML-in-Canvas engine in the policy regression");
+assert.equal(engines.length, 60, "Include every HTML-in-Canvas engine in the policy regression");
 const bundle = await build({
   stdin: {
     contents: engines.map(({ name, file }) => `import * as ${name} from ${JSON.stringify(file)};`).join("\n") +

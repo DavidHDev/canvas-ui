@@ -100,7 +100,7 @@ const HINTS: Record<string, string> = {
   "flame-wrap":
     "fire flame border burning hot sparks heat molten edge card",
   "force-field":
-    "shield energy hexagon hex grid lattice ripple shockwave impact refraction plasma sci-fi",
+    "shield energy hexagon hex grid lattice ripple shockwave impact refraction plasma sci-fi vignette background overlay",
   "frost":
     "ice frozen frost melt refraction winter freeze snow blur glass pane",
   "glass": "lens refraction magnify zoom",
@@ -121,6 +121,7 @@ const HINTS: Record<string, string> = {
     "particles 3d model svg png image push physics point cloud three.js",
   "particle-reveal": "dust grains cursor",
   "particle-scroll": "sand dissolve scroll",
+  "particle-select": "dropdown select combobox menu listbox form picker pixels dither ascii",
   "peel": "page curl sticker corner",
   "retro-dither": "pixel lens gameboy",
   "ripple": "water rings waves click pond splash refraction",

@@ -4,6 +4,7 @@ import { ComponentDoc } from "@/components/docs/component-doc";
 import { Footer } from "@/components/landing/footer";
 import type { ApiProp } from "@/components/docs/api-reference";
 import { getComponentSources } from "@/lib/registry";
+import { CodeBlock } from "@/components/docs/code-block";
 import { highlight } from "@/components/docs/highlight";
 import { ForceFieldDemo } from "@/demos/force-field-demo";
 import { PageDemoPhoto } from "@/demos/scenes";
@@ -11,280 +12,196 @@ import { PageDemoPhoto } from "@/demos/scenes";
 export const metadata: Metadata = {
   title: "Force Field",
   description:
-    "Wraps your content in a canvas using the html-in-canvas API and projects an energy shield lattice over it. Clicks send expanding shockwave ripples that refract the page beneath, with bloom, grain and a burning reveal dissolve. No dependencies, works in any framework.",
+    "An energy shield that frames your page and keeps the middle clear for reading. Cells charge up as the cursor crosses them, and every click sends a shockwave through the lattice. With html-in-canvas the shockwave bends your live HTML; in every other browser the field sits behind or over your content. Works in any framework.",
   alternates: { canonical: "/docs/components/force-field" },
 };
 
 const DESCRIPTION =
-  "An energy shield stretched over your page. The cursor charges cells as it crosses the lattice, and every click sends a shockwave bending the content behind it.";
+  "An energy shield that frames your page and keeps the middle clear for reading. Cells charge up as the cursor crosses them, and every click sends a shockwave that bends the content behind it.";
+
+const USAGE = [
+  {
+    title: "A shield over a page",
+    body: "Wrap a page and the field gathers at its edges while the middle stays clear. Clicks send shockwaves that bend the content. Bending needs html-in-canvas (Chrome 157 and later); elsewhere the field draws over your content.",
+    fileName: "page.tsx",
+    source: `<ForceField className="h-svh">
+  <Page />
+</ForceField>`,
+  },
+  {
+    title: "Behind a hero",
+    body: "With layer=\"background\" the field sits behind the content in every browser. Give the content a transparent background so the field shows through.",
+    fileName: "hero.tsx",
+    source: `<ForceField layer="background" vignette={0.4} lattice={0.6}>
+  <Hero />
+</ForceField>`,
+  },
+  {
+    title: "Over a whole site",
+    body: "Leave out children and pass fixed with layer=\"foreground\" to frame every page. It never blocks clicks, and a click anywhere still sends a shockwave.",
+    fileName: "layout.tsx",
+    source: `<body>
+  {children}
+  <ForceField fixed layer="foreground" intensity={0.5} />
+</body>`,
+  },
+  {
+    title: "Your own color",
+    body: "Pass the color as RGB in the 0 to 1 range. On light pages the field draws in a deeper shade of the same color, so it stays visible on white.",
+    fileName: "alert.tsx",
+    source: `<ForceField color={[1, 0.27, 0.2]} flicker={0.9} flow={0.8}>
+  <Status />
+</ForceField>`,
+  },
+];
+
+const USAGE_MARKDOWN = [
+  "## Usage",
+  "",
+  ...USAGE.flatMap((entry) => [
+    `### ${entry.title}`,
+    "",
+    entry.body,
+    "",
+    "```tsx",
+    entry.source,
+    "```",
+    "",
+  ]),
+].join("\n");
 
 const API_REFERENCE: ApiProp[] = [
   {
+    name: "layer",
+    description:
+      "\"page\" draws your content into the field so shockwaves can bend it (html-in-canvas; falls back to \"foreground\"). \"background\" sits behind the content, \"foreground\" over it.",
+    type: '"page" | "background" | "foreground"',
+    defaultValue: '"page"',
+  },
+  {
+    name: "fixed",
+    description:
+      "Pin the field to the viewport. Without children it never blocks clicks.",
+    type: "boolean",
+    defaultValue: "false",
+  },
+  {
     name: "shape",
-    description: "Cell shape of the energy lattice.",
+    description: "Cell shape of the lattice.",
     type: '"hexagon" | "triangle" | "square"',
     defaultValue: '"hexagon"',
   },
   {
     name: "color",
-    description: "Field color as [r, g, b] in 0 to 1 range.",
+    description:
+      "Field color as [r, g, b] in the 0 to 1 range. Light pages get a deeper shade of it.",
     type: "[number, number, number]",
     defaultValue: "[0.15, 0.68, 1]",
   },
   {
-    name: "edgeColor",
-    description:
-      "Color of the dissolve edge glow as [r, g, b] in 0 to 1 range.",
-    type: "[number, number, number]",
-    defaultValue: "[0.5, 0.8, 1]",
-  },
-  {
-    name: "opacity",
-    description: "Overall field opacity (0 to 1).",
+    name: "intensity",
+    description: "Overall strength of the field (0 to 1).",
     type: "number",
-    defaultValue: "0.9",
+    defaultValue: "0.7",
   },
   {
     name: "cellScale",
-    description: "Cells across the shorter screen axis (4 to 80).",
+    description: "Cells across the shorter side (4 to 80).",
     type: "number",
     defaultValue: "16",
   },
   {
-    name: "lineWidth",
-    description: "Thickness of the lattice lines (0.005 to 0.2).",
-    type: "number",
-    defaultValue: "0.03",
-  },
-  {
-    name: "gridOpacity",
-    description: "Brightness of the lattice grid (0 to 1).",
-    type: "number",
-    defaultValue: "0.15",
-  },
-  {
-    name: "gridReveal",
+    name: "vignette",
     description:
-      "How the lattice is revealed: always visible, near the cursor, by click ripples, or both.",
-    type: '"always" | "hover" | "click" | "both"',
-    defaultValue: '"click"',
-  },
-  {
-    name: "gridRevealStrength",
-    description:
-      "Brightness of the revealed lattice in hover, click or both modes (0 to 3).",
-    type: "number",
-    defaultValue: "1.5",
-  },
-  {
-    name: "gridRevealRadius",
-    description: "Radius of the hover reveal in CSS pixels (60 to 800).",
-    type: "number",
-    defaultValue: "250",
-  },
-  {
-    name: "gridFade",
-    description: "Fade smoothness of the reveal edge (0.02 to 1).",
-    type: "number",
-    defaultValue: "0.35",
-  },
-  {
-    name: "flashSpeed",
-    description: "Random per-cell flash speed (0 to 4).",
-    type: "number",
-    defaultValue: "0.6",
-  },
-  {
-    name: "flashIntensity",
-    description: "Random per-cell flash brightness (0 to 1).",
-    type: "number",
-    defaultValue: "0.1",
-  },
-  {
-    name: "flowScale",
-    description: "Scale of the drifting energy noise (0.5 to 12).",
-    type: "number",
-    defaultValue: "3",
-  },
-  {
-    name: "flowSpeed",
-    description: "Drift speed of the energy noise (0 to 4).",
-    type: "number",
-    defaultValue: "0.5",
-  },
-  {
-    name: "flowIntensity",
-    description: "Brightness of the energy noise (0 to 4).",
-    type: "number",
-    defaultValue: "0",
-  },
-  {
-    name: "edgeGlow",
-    description: "Glow creeping in from the screen edges (0 to 4).",
-    type: "number",
-    defaultValue: "0.2",
-  },
-  {
-    name: "edgeFalloff",
-    description: "How far the edge glow reaches into the screen (0.02 to 0.6).",
-    type: "number",
-    defaultValue: "0.18",
-  },
-  {
-    name: "reveal",
-    description:
-      "Reveal progress. 1 is fully materialized, 0 dissolves the field away through burning noise.",
-    type: "number",
-    defaultValue: "1",
-  },
-  {
-    name: "dissolveScale",
-    description: "Scale of the dissolve noise (0.5 to 12).",
-    type: "number",
-    defaultValue: "3.5",
-  },
-  {
-    name: "dissolveWidth",
-    description: "Width of the burning dissolve edge (0.005 to 0.2).",
-    type: "number",
-    defaultValue: "0.05",
-  },
-  {
-    name: "dissolveGlow",
-    description: "Brightness of the dissolve edge (0 to 12).",
-    type: "number",
-    defaultValue: "6",
-  },
-  {
-    name: "rippleSpeed",
-    description:
-      "Expansion speed of click ripples in screens per second (0.1 to 4).",
-    type: "number",
-    defaultValue: "0.5",
-  },
-  {
-    name: "rippleWidth",
-    description: "Ring thickness of click ripples (0.01 to 0.4).",
-    type: "number",
-    defaultValue: "0.045",
-  },
-  {
-    name: "rippleBlend",
-    description:
-      "How softly ripple rings feather into the page, 0 is tight, 1 is airy (0 to 1).",
-    type: "number",
-    defaultValue: "1",
-  },
-  {
-    name: "rippleDuration",
-    description: "Lifetime of one ripple in seconds (0.3 to 5).",
-    type: "number",
-    defaultValue: "1.6",
-  },
-  {
-    name: "rippleIntensity",
-    description: "Brightness of ripples and impact flashes (0 to 8).",
-    type: "number",
-    defaultValue: "0.1",
-  },
-  {
-    name: "rippleMaxRadius",
-    description: "Max radius a ripple can reach, in screens (0.1 to 2).",
+      "How clear the middle stays. 0 spreads the field evenly, 1 keeps it to the edges (0 to 1).",
     type: "number",
     defaultValue: "0.85",
   },
   {
-    name: "impactRadius",
-    description: "Radius of the cell flash burst around an impact (0 to 0.5).",
+    name: "lattice",
+    description: "Visibility of the lattice lines at rest (0 to 1).",
     type: "number",
-    defaultValue: "0.16",
+    defaultValue: "0.4",
   },
   {
-    name: "refraction",
+    name: "flow",
     description:
-      "How much ripples push the page outward and warp the lattice (0 to 60).",
-    type: "number",
-    defaultValue: "30",
-  },
-  {
-    name: "aberration",
-    description: "Chromatic aberration inside ripple rings (0 to 8).",
-    type: "number",
-    defaultValue: "2.5",
-  },
-  {
-    name: "haze",
-    description:
-      "Living heat-haze shimmer that warps the page beneath the field (0 to 2).",
+      "Energy drifting through the cells, with a pulse running out to the rim now and then (0 to 1).",
     type: "number",
     defaultValue: "0.5",
   },
   {
-    name: "pageReact",
+    name: "flicker",
+    description: "Cells flashing on at random (0 to 1).",
+    type: "number",
+    defaultValue: "0.4",
+  },
+  {
+    name: "edgeGlow",
+    description: "Glow along the edges of the element (0 to 1).",
+    type: "number",
+    defaultValue: "0.4",
+  },
+  {
+    name: "charge",
     description:
-      "Lattice reacts to the page: cells over bright content glow brighter (0 to 1).",
+      "Cells charge up as the cursor crosses them, then fade back (0 to 1).",
     type: "number",
-    defaultValue: "0",
+    defaultValue: "0.6",
   },
   {
-    name: "tint",
-    description:
-      "Tints the page toward the field color, like looking through the shield (0 to 1).",
+    name: "chargeRadius",
+    description: "Reach of the cursor in CSS pixels (40 to 600).",
     type: "number",
-    defaultValue: "0.1",
+    defaultValue: "140",
   },
   {
-    name: "hoverGlow",
-    description: "Glow following the cursor (0 to 3).",
+    name: "ripple",
+    description: "Brightness of click shockwaves (0 to 1).",
     type: "number",
-    defaultValue: "0.25",
+    defaultValue: "0.6",
   },
   {
-    name: "hoverRadius",
-    description: "Radius of the cursor glow in CSS pixels (40 to 600).",
-    type: "number",
-    defaultValue: "350",
-  },
-  {
-    name: "hoverCharge",
-    description: "Cells light up when the cursor crosses them (0 to 2).",
-    type: "number",
-    defaultValue: "1.6",
-  },
-  {
-    name: "hideOnHover",
-    description:
-      "Fade the field out around the cursor instead of intensifying it.",
-    type: "boolean",
-    defaultValue: "false",
-  },
-  {
-    name: "dim",
-    description: "How much the page dims beneath the field (0 to 1).",
-    type: "number",
-    defaultValue: "0",
-  },
-  {
-    name: "bloom",
-    description: "Bloom amount applied to bright field energy (0 to 3).",
+    name: "rippleSpeed",
+    description: "Shockwave speed multiplier.",
     type: "number",
     defaultValue: "1",
   },
   {
-    name: "bloomThreshold",
-    description: "Bloom brightness cutoff (0 to 1).",
+    name: "refraction",
+    description:
+      "How far shockwaves bend the page, with layer \"page\" (0 to 1).",
+    type: "number",
+    defaultValue: "0.5",
+  },
+  {
+    name: "aberration",
+    description: "Color fringe where the page bends (0 to 1).",
     type: "number",
     defaultValue: "0.3",
   },
   {
-    name: "grain",
-    description: "Animated film grain over the field (0 to 1).",
+    name: "bloom",
+    description: "Soft glow around bright energy (0 to 1).",
     type: "number",
-    defaultValue: "0.2",
+    defaultValue: "0.5",
+  },
+  {
+    name: "reveal",
+    description:
+      "1 is fully there, 0 burns the field away through noise. Animate it to bring the shield up or down.",
+    type: "number",
+    defaultValue: "1",
+  },
+  {
+    name: "speed",
+    description: "Animation speed multiplier.",
+    type: "number",
+    defaultValue: "1",
   },
   {
     name: "clickRipples",
-    description: "Spawn ripples on click.",
+    description: "Send a shockwave on click.",
     type: "boolean",
     defaultValue: "true",
   },
@@ -311,6 +228,12 @@ export default async function ForceFieldPage() {
       html: await highlight(file.source, file.lang),
     })),
   );
+  const usage = await Promise.all(
+    USAGE.map(async (entry) => ({
+      ...entry,
+      html: await highlight(entry.source, "tsx"),
+    })),
+  );
 
   return (
     <ForceFieldDemo>
@@ -319,9 +242,38 @@ export default async function ForceFieldPage() {
         description={DESCRIPTION}
         variants={[...variants]}
         installItem="force-field"
-        tags={["html-in-canvas"]}
         apiReference={API_REFERENCE}
-        beforeInstall={<PageDemoPhoto photo={3} />}
+        usageMarkdown={USAGE_MARKDOWN}
+        beforeInstall={
+          <>
+            <PageDemoPhoto photo={3} />
+            <section className="mt-12" aria-label="Usage">
+              <h2
+                id="usage"
+                className="scroll-mt-24 text-xl font-medium tracking-tight"
+              >
+                Usage
+              </h2>
+              <div className="mt-3 flex flex-col gap-6">
+                {usage.map((entry) => (
+                  <div key={entry.title}>
+                    <h3 className="text-[15px] font-medium tracking-tight">
+                      {entry.title}
+                    </h3>
+                    <p className="mt-1 mb-3 max-w-xl text-[13px] leading-6 text-muted-foreground">
+                      {entry.body}
+                    </p>
+                    <CodeBlock
+                      html={entry.html}
+                      source={entry.source}
+                      fileName={entry.fileName}
+                    />
+                  </div>
+                ))}
+              </div>
+            </section>
+          </>
+        }
       />
       <div className="mx-auto mt-24 w-full max-w-4xl">
         <Footer variant="docs" />

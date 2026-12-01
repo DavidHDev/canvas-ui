@@ -1,5 +1,6 @@
 import { getCanvasPixelRatio, createCanvasResizeObserver } from "../canvas-viewport";
 import { isHtmlInCanvasBlocked, prepareHtmlInCanvas, drawHtmlInCanvas } from "../html-in-canvas";
+import { createRectCache } from "../rect-cache";
 import {
   effect as gpuEffect,
   frame as gpuFrame,
@@ -17,103 +18,57 @@ import { resolveOptions } from "../options";
 
 export type ForceFieldShape = "hexagon" | "triangle" | "square";
 
-export type ForceFieldGridReveal = "always" | "hover" | "click" | "both";
+export type ForceFieldLayer = "page" | "background" | "foreground";
 
 export interface ForceFieldOptions {
-  /** Cell shape of the energy lattice. */
+  /** "page" draws the live content into the field so shockwaves can bend it (html-in-canvas; elsewhere it falls back to "foreground"). "background" sits behind the content, "foreground" over it. */
+  layer?: ForceFieldLayer;
+  /** Cell shape of the lattice. */
   shape?: ForceFieldShape;
-  /** Field color as [r, g, b] in 0-1 range. */
+  /** Field color as [r, g, b] in the 0 to 1 range. */
   color?: [number, number, number];
-  /** Color of the dissolve edge glow as [r, g, b] in 0-1 range. */
-  edgeColor?: [number, number, number];
-  /** Overall field opacity (0 to 1). */
-  opacity?: number;
-  /** Cells across the shorter screen axis (4 to 80). */
+  /** Overall strength of the field (0 to 1). */
+  intensity?: number;
+  /** Cells across the shorter side (4 to 80). */
   cellScale?: number;
-  /** Thickness of the lattice lines (0.005 to 0.2). */
-  lineWidth?: number;
-  /** Brightness of the lattice grid (0 to 1). */
-  gridOpacity?: number;
-  /** How the lattice is revealed: always visible, near the cursor, by click ripples, or both. */
-  gridReveal?: ForceFieldGridReveal;
-  /** Brightness of the revealed lattice in hover/click/both modes (0 to 3). */
-  gridRevealStrength?: number;
-  /** Radius of the hover reveal in CSS pixels (60 to 800). */
-  gridRevealRadius?: number;
-  /** Fade smoothness of the reveal edge (0.02 to 1). */
-  gridFade?: number;
-  /** Random per-cell flash speed (0 to 4). */
-  flashSpeed?: number;
-  /** Random per-cell flash brightness (0 to 1). */
-  flashIntensity?: number;
-  /** Scale of the drifting energy noise (0.5 to 12). */
-  flowScale?: number;
-  /** Drift speed of the energy noise (0 to 4). */
-  flowSpeed?: number;
-  /** Brightness of the energy noise (0 to 4). */
-  flowIntensity?: number;
-  /** Glow creeping in from the screen edges, the fresnel analog (0 to 4). */
+  /** How clear the middle stays. 0 spreads the field evenly, 1 keeps it to the edges (0 to 1). */
+  vignette?: number;
+  /** Visibility of the lattice lines at rest (0 to 1). */
+  lattice?: number;
+  /** Energy drifting through the cells, with a pulse running out to the rim now and then (0 to 1). */
+  flow?: number;
+  /** Cells flashing on at random (0 to 1). */
+  flicker?: number;
+  /** Glow along the edges of the element (0 to 1). */
   edgeGlow?: number;
-  /** How far the edge glow reaches into the screen (0.02 to 0.6). */
-  edgeFalloff?: number;
-  /** Reveal progress. 1 is fully materialized, 0 is gone (noise dissolve). */
-  reveal?: number;
-  /** Scale of the dissolve noise (0.5 to 12). */
-  dissolveScale?: number;
-  /** Width of the burning dissolve edge (0.005 to 0.2). */
-  dissolveWidth?: number;
-  /** Brightness of the dissolve edge (0 to 12). */
-  dissolveGlow?: number;
-  /** Expansion speed of click ripples in screens per second (0.1 to 4). */
+  /** Cells charge up as the cursor crosses them, then fade back (0 to 1). */
+  charge?: number;
+  /** Reach of the cursor in CSS pixels (40 to 600). */
+  chargeRadius?: number;
+  /** Brightness of click shockwaves (0 to 1). */
+  ripple?: number;
+  /** Shockwave speed multiplier. */
   rippleSpeed?: number;
-  /** Ring thickness of click ripples (0.01 to 0.4). */
-  rippleWidth?: number;
-  /** How softly ripple rings feather into the page, 0 is tight, 1 is airy (0 to 1). */
-  rippleBlend?: number;
-  /** Lifetime of one ripple in seconds (0.3 to 5). */
-  rippleDuration?: number;
-  /** Brightness of ripples and impact flashes (0 to 8). */
-  rippleIntensity?: number;
-  /** Max radius a ripple can reach, in screens (0.1 to 2). */
-  rippleMaxRadius?: number;
-  /** Radius of the cell flash burst around an impact (0 to 0.5). */
-  impactRadius?: number;
-  /** How much ripples push the page outward and warp the lattice (0 to 60). */
+  /** How far shockwaves bend the page, with layer "page" (0 to 1). */
   refraction?: number;
-  /** Chromatic aberration inside refracted rings (0 to 8). */
+  /** Color fringe where the page bends (0 to 1). */
   aberration?: number;
-  /** Living heat-haze shimmer that warps the page beneath the field (0 to 2). */
-  haze?: number;
-  /** Lattice reacts to the page: cells over bright content glow brighter (0 to 1). */
-  pageReact?: number;
-  /** Tints the page toward the field color, like looking through the shield (0 to 1). */
-  tint?: number;
-  /** Glow following the cursor (0 to 3). */
-  hoverGlow?: number;
-  /** Radius of the cursor glow in CSS pixels (40 to 600). */
-  hoverRadius?: number;
-  /** Cells light up when the cursor crosses them (0 to 2). */
-  hoverCharge?: number;
-  /** Fade the field out around the cursor instead of intensifying it. */
-  hideOnHover?: boolean;
-  /** How much the page dims beneath the field (0 to 1). */
-  dim?: number;
-  /** Bloom amount applied to bright field energy (0 to 3). */
+  /** Soft glow around bright energy (0 to 1). */
   bloom?: number;
-  /** Bloom brightness cutoff (0 to 1). */
-  bloomThreshold?: number;
-  /** Animated film grain over the field (0 to 1). */
-  grain?: number;
-  /** Spawn ripples on click (default true). */
+  /** 1 is fully there, 0 burns the field away through noise. */
+  reveal?: number;
+  /** Animation speed multiplier. */
+  speed?: number;
+  /** Send a shockwave on click. */
   clickRipples?: boolean;
   /** Called with the impact position in CSS pixels after each click. */
   onHit?: ((x: number, y: number) => void) | null;
 }
 
 export interface ForceFieldElements {
-  source: HTMLCanvasElement;
-  content: HTMLElement;
   output: HTMLCanvasElement;
+  source?: HTMLCanvasElement | null;
+  content?: HTMLElement | null;
 }
 
 export interface ForceFieldInstance {
@@ -124,82 +79,36 @@ export interface ForceFieldInstance {
 }
 
 const MAX_HITS = 10;
+const TRAIL = 16;
+const TRAIL_LIFE = 1.6;
+const PARALLAX = 0.15;
 const MIPS = 4;
 
 const DEFAULTS: Required<Omit<ForceFieldOptions, "onHit">> & {
   onHit: ((x: number, y: number) => void) | null;
 } = {
+  layer: "page",
   shape: "hexagon",
   color: [0.15, 0.68, 1],
-  edgeColor: [0.5, 0.8, 1],
-  opacity: 0.9,
+  intensity: 0.7,
   cellScale: 16,
-  lineWidth: 0.03,
-  gridOpacity: 0.15,
-  gridReveal: "click",
-  gridRevealStrength: 1.5,
-  gridRevealRadius: 250,
-  gridFade: 0.35,
-  flashSpeed: 0.6,
-  flashIntensity: 0.1,
-  flowScale: 3,
-  flowSpeed: 0.5,
-  flowIntensity: 0,
-  edgeGlow: 0.2,
-  edgeFalloff: 0.18,
+  vignette: 0.85,
+  lattice: 0.4,
+  flow: 0.5,
+  flicker: 0.4,
+  edgeGlow: 0.4,
+  charge: 0.6,
+  chargeRadius: 140,
+  ripple: 0.6,
+  rippleSpeed: 1,
+  refraction: 0.5,
+  aberration: 0.3,
+  bloom: 0.5,
   reveal: 1,
-  dissolveScale: 3.5,
-  dissolveWidth: 0.05,
-  dissolveGlow: 6,
-  rippleSpeed: 0.5,
-  rippleWidth: 0.045,
-  rippleBlend: 1,
-  rippleDuration: 1.6,
-  rippleIntensity: 0.1,
-  rippleMaxRadius: 0.85,
-  impactRadius: 0.16,
-  refraction: 30,
-  aberration: 2.5,
-  haze: 0.5,
-  pageReact: 0,
-  tint: 0.1,
-  hoverGlow: 0.25,
-  hoverRadius: 350,
-  hoverCharge: 1.6,
-  hideOnHover: false,
-  dim: 0,
-  bloom: 1,
-  bloomThreshold: 0.3,
-  grain: 0.2,
+  speed: 1,
   clickRipples: true,
   onHit: null,
 };
-
-interface RectCache {
-  readonly current: DOMRect;
-  destroy: () => void;
-}
-
-function createRectCache(element: Element): RectCache {
-  let current = element.getBoundingClientRect();
-  const refresh = () => {
-    current = element.getBoundingClientRect();
-  };
-  const observer = new ResizeObserver(refresh);
-  observer.observe(element);
-  window.addEventListener("resize", refresh, { passive: true });
-  window.addEventListener("scroll", refresh, { capture: true, passive: true });
-  return {
-    get current() {
-      return current;
-    },
-    destroy() {
-      observer.disconnect();
-      window.removeEventListener("resize", refresh);
-      window.removeEventListener("scroll", refresh, true);
-    },
-  };
-}
 
 type PaintableCanvas = HTMLCanvasElement & {
   onpaint?: (() => void) | null;
@@ -210,54 +119,39 @@ type ElementImageContext = CanvasRenderingContext2D & {
   drawElementImage?: (element: Element, x: number, y: number) => void;
 };
 
+// The field math runs in the WebGL engine's frame: y measured up from the
+// bottom, so pointer, trail, hit and shader coordinates all agree. WebGPU's
+// @builtin(position) is top-origin, so the field pass flips it into that frame
+// (`resolution.y - position.y`). Texture reads use vgpu's top-origin uv as is.
 const FIELD_SHADER = `
 struct FieldParams {
+  trail: array<vec4f, 16>,
   hits: array<vec4f, 10>,
-  resolution: vec2f,
   color: vec3f,
-  edgeColor: vec3f,
-  mouse: vec2f,
+  intensity: f32,
+  mouse: vec3f,
+  hasContent: f32,
+  resolution: vec2f,
+  dpr: f32,
   time: f32,
+  clock: f32,
   shape: f32,
-  opacity: f32,
-  cellScale: f32,
-  lineWidth: f32,
-  gridOpacity: f32,
-  gridRevealMode: f32,
-  gridRevealStrength: f32,
-  gridRevealRadius: f32,
-  gridFade: f32,
-  flashSpeed: f32,
-  flashIntensity: f32,
-  flowScale: f32,
-  flowSpeed: f32,
-  flowIntensity: f32,
+  cellPx: f32,
+  vignette: f32,
+  lattice: f32,
+  flow: f32,
+  flicker: f32,
   edgeGlow: f32,
-  edgeFalloff: f32,
-  reveal: f32,
-  dissolveScale: f32,
-  dissolveWidth: f32,
-  dissolveGlow: f32,
-  rippleSpeed: f32,
-  rippleWidth: f32,
+  charge: f32,
+  chargeRadius: f32,
+  ripple: f32,
   rippleDuration: f32,
-  rippleIntensity: f32,
-  rippleMaxRadius: f32,
-  impactRadius: f32,
-  rippleBlend: f32,
+  rippleReach: f32,
   refraction: f32,
   aberration: f32,
-  hoverGlow: f32,
-  hoverRadius: f32,
-  hoverCharge: f32,
-  hideOnHover: f32,
+  reveal: f32,
+  light: f32,
   scroll: f32,
-  haze: f32,
-  pageReact: f32,
-  tint: f32,
-  dim: f32,
-  hasContent: f32,
-  pageLum: f32,
 }
 
 struct FieldOut {
@@ -326,16 +220,17 @@ fn hash21(pIn: vec2f) -> f32 {
   return fract(p.x * p.y);
 }
 
+// each cell returns (distance metric, metric at the edge, cell center) in
+// lattice units, so whole cells can light up together
 fn hexCell(p: vec2f) -> vec4f {
   let s = vec2f(1.0, 1.7320508);
   let hC = floor(vec4f(p, p - vec2f(0.5, 1.0)) / s.xyxy) + 0.5;
   let h = vec4f(p - hC.xy * s, p - (hC.zw + 0.5) * s);
   let first = dot(h.xy, h.xy) < dot(h.zw, h.zw);
   let local = select(h.zw, h.xy, first);
-  let id = select(hC.zw + 0.5, hC.xy, first);
   let cell = abs(local);
   let d = max(dot(cell, s * 0.5), cell.x);
-  return vec4f(d, 0.5, id);
+  return vec4f(d, 0.5, p - local);
 }
 
 fn triCell(p: vec2f) -> vec4f {
@@ -352,15 +247,14 @@ fn triCell(p: vec2f) -> vec4f {
       dot(w - vec2f(1.0, 0.0), vec2f(-0.8660254, -0.5))
     )
   );
-  return vec4f(0.2886751 - d, 0.2886751, id * 2.0 + vec2f(upper, 0.0));
+  let c = id + mix(vec2f(1.0 / 3.0), vec2f(2.0 / 3.0), upper);
+  return vec4f(0.2886751 - d, 0.2886751, vec2f(c.x + c.y * 0.5, c.y * 0.8660254));
 }
 
 fn squareCell(p: vec2f) -> vec4f {
-  let id = floor(p);
   let f = fract(p) - 0.5;
   let a = abs(f);
-  let d = max(a.x, a.y);
-  return vec4f(d, 0.5, id);
+  return vec4f(max(a.x, a.y), 0.5, p - f);
 }
 
 fn cellInfo(p: vec2f) -> vec4f {
@@ -369,160 +263,163 @@ fn cellInfo(p: vec2f) -> vec4f {
   return squareCell(p);
 }
 
-fn cellFlash(id: vec2f) -> f32 {
-  let rnd = hash21(id);
-  let phase = rnd * 6.2831;
-  let speed = 0.5 + rnd * 1.5;
-  return smoothstep(0.6, 1.0, sin(params.time * params.flashSpeed * speed + phase)) * params.flashIntensity;
+// rounded-rectangle radius: 0 in the middle, 1 at the edges
+fn rimRadius(px: vec2f) -> f32 {
+  var q = abs(px / params.resolution * 2.0 - 1.0);
+  q = q * q;
+  return sqrt(sqrt(q.x * q.x + q.y * q.y));
 }
 
-@fragment fn fs_main(@location(0) inUv: vec2f) -> FieldOut {
-  let screenUv = vec2f(inUv.x, 1.0 - inUv.y);
-  let frag = screenUv * params.resolution;
-  let minAxis = min(params.resolution.x, params.resolution.y);
-  let pageFrag = vec2f(frag.x, frag.y - params.scroll);
-  let st = pageFrag / minAxis;
+fn vignetteMask(r: f32) -> f32 {
+  let m = smoothstep(0.32, 1.0, r);
+  let c = 1.0 - params.vignette;
+  return mix(c * sqrt(c), 1.0, m * m);
+}
 
-  var revealMask = 1.0;
-  var dissolveEdge = 0.0;
-  if (params.reveal < 0.999) {
-    let dissolve = snoise(vec3f(st * params.dissolveScale, 3.7)) * 0.5 + 0.5;
-    let revealGate = params.reveal * (1.0 + params.dissolveWidth * 2.0) - params.dissolveWidth;
-    revealMask = smoothstep(revealGate - params.dissolveWidth, revealGate, 1.0 - dissolve);
-    revealMask = 1.0 - revealMask;
-    let edgeLow = smoothstep(revealGate - params.dissolveWidth, revealGate - params.dissolveWidth * 0.2, 1.0 - dissolve);
-    let edgeHigh = smoothstep(revealGate - params.dissolveWidth * 0.15, revealGate, 1.0 - dissolve);
-    dissolveEdge = edgeLow * (1.0 - edgeHigh) * step(0.001, params.reveal);
+@fragment fn fs_main(@builtin(position) position: vec4f) -> FieldOut {
+  let res = params.resolution;
+  let dpr = params.dpr;
+  let cellPx = params.cellPx;
+  let frag = vec2f(position.x, res.y - position.y);
+  let minAxis = min(res.x, res.y);
+
+  let latticePx = frag - vec2f(0.0, params.scroll);
+  let info = cellInfo(latticePx / cellPx);
+  let edgePx = max(info.y - info.x, 0.0) * cellPx;
+  let cellLat = info.zw;
+  let centerPx = cellLat * cellPx + vec2f(0.0, params.scroll);
+  let key = hash21(floor(cellLat * 3.0 + 0.5) + 0.37);
+
+  let core = 1.0 - smoothstep(dpr * 0.45, dpr * 1.45, edgePx);
+  let halo = exp(-edgePx / (dpr * 4.0));
+  let bevel = exp(-edgePx / (cellPx * 0.16));
+
+  let t = params.time;
+  let breathe = snoise(vec3f(cellLat * 0.21, t * 0.11)) * 0.07;
+  let rimCell = rimRadius(centerPx);
+  let mCell = vignetteMask(rimCell + breathe);
+
+  let drift = t * 0.05;
+  let n1 = snoise(vec3f(cellLat * 0.15 + vec2f(drift, drift * 0.6), t * 0.09));
+  let n2 = snoise(vec3f(cellLat * 0.36 - vec2f(drift * 0.7, 0.0) + 11.0, t * 0.16));
+  var flowE = smoothstep(0.3, 0.9, (n1 * 0.65 + n2 * 0.35) * 0.5 + 0.5);
+  flowE = flowE * flowE * params.flow;
+
+  let front = fract(t / 6.5) * 1.5 - 0.15;
+  let pulseD = (rimCell + breathe * 0.5 - front) / 0.045;
+  // GLSL smoothstep(1.2, 0.85, front), written with ordered edges
+  let pulse = exp(-pulseD * pulseD) * (1.0 - smoothstep(0.85, 1.2, front)) * params.flow;
+
+  let slotT = t / 0.9 + key * 13.0;
+  let slot = floor(slotT);
+  let local = fract(slotT);
+  let fire = step(1.0 - 0.07 * params.flicker, hash21(vec2f(key * 91.7, slot)));
+  let flick = fire * smoothstep(0.0, 0.05, local) * exp(-local * 4.0);
+
+  // lines and fills add up separately: dark pages glow with both, light
+  // pages ink mostly the lines so the cells stay clean
+  let lineE = params.lattice * mCell * 0.55 + flowE * 1.3 + pulse * 1.0 + flick * 1.6;
+  let fillE = flowE * 0.16 + pulse * 0.06 + flick * 0.35;
+  var lines = mCell * (core + halo * 0.2) * lineE;
+  var fills = mCell * bevel * fillE;
+
+  let bd = min(frag, res - frag) / dpr;
+  var edge = 1.0 - (1.0 - exp(-bd.x / 60.0)) * (1.0 - exp(-bd.y / 60.0));
+  edge *= params.edgeGlow * (0.8 + 0.2 * sin(t * 0.9));
+  lines += edge * core * 0.35;
+  fills += edge * (0.12 + bevel * 0.1);
+
+  var chargeE = 0.0;
+  for (var i = 0u; i < 16u; i++) {
+    let tp = params.trail[i].xyz;
+    let age = params.clock - tp.z;
+    if (age < 0.0 || age > 1.6) { continue; }
+    let d = distance(centerPx, tp.xy) / params.chargeRadius;
+    chargeE = max(chargeE, exp(-d * d * 2.2) * exp(-age * 2.6));
   }
+  let mdc = distance(centerPx, params.mouse.xy) / params.chargeRadius;
+  chargeE = max(chargeE, exp(-mdc * mdc * 2.2) * params.mouse.z);
+  let md = distance(frag, params.mouse.xy) / params.chargeRadius;
+  let light = exp(-md * md * 1.4) * params.mouse.z;
+  lines += ((core * 1.5 + halo * 0.4) * chargeE + core * light * 0.45) * params.charge;
+  fills += (bevel * chargeE * 0.3 + light * 0.05) * params.charge;
 
-  var ringContrib = 0.0;
-  var impactBoost = 0.0;
-  var pushVec = vec2f(0.0);
-  let sigma = params.rippleWidth * mix(0.6, 2.6, params.rippleBlend);
+  var push = vec2f(0.0);
   for (var i = 0u; i < 10u; i++) {
     let hit = params.hits[i];
-    let elapsed = params.time - hit.z;
-    let isActive = step(0.0, hit.z) * step(0.0, elapsed) * step(elapsed, params.rippleDuration);
-    if (isActive < 0.5) { continue; }
-    let toHit = (pageFrag - hit.xy) / minAxis;
-    let dist = length(toHit);
-    let ringR = min(elapsed * params.rippleSpeed, params.rippleMaxRadius);
-    let noiseD = snoise(vec3f(st * 5.0, elapsed * 2.0 + f32(i))) * 0.03 * (1.0 - params.rippleBlend * 0.7);
-    let band = dist + noiseD - ringR;
-    let g = exp(-band * band / (2.0 * sigma * sigma));
-    var fade = 1.0 - smoothstep(params.rippleDuration * 0.4, params.rippleDuration, elapsed);
-    fade *= fade;
-    let radialFade = 1.0 - smoothstep(params.rippleMaxRadius * 0.75, params.rippleMaxRadius, ringR);
-    let contrib = g * fade * radialFade;
-    ringContrib += contrib;
-    let zone = smoothstep(params.impactRadius, 0.0, dist);
-    let zoneFade = 1.0 - smoothstep(0.0, params.rippleDuration * 0.35, elapsed);
-    impactBoost += zone * zoneFade;
-    let dir = select(vec2f(0.0), toHit / dist, dist > 0.0001);
-    let core = smoothstep(0.0, sigma * 2.5, dist) * smoothstep(0.0, sigma * 1.5, ringR);
-    pushVec += dir * g * fade * radialFade * core;
-  }
-  ringContrib = min(ringContrib, 1.5);
-  impactBoost = min(impactBoost, 1.0);
-
-  let fieldSt = st - pushVec * (params.refraction * 1.4 / minAxis);
-  let info = cellInfo(fieldSt * params.cellScale);
-  let lineDist = info.x;
-  let halfSize = info.y;
-  let cellId = info.zw;
-  let line = smoothstep(halfSize - params.lineWidth, halfSize, lineDist);
-  let flash = cellFlash(cellId);
-
-  var flowNoise = 0.0;
-  var hazeVec = vec2f(0.0);
-  if (params.flowIntensity > 0.001 || params.haze > 0.001) {
-    let t = params.time * params.flowSpeed;
-    let fn1 = snoise(vec3f(st * params.flowScale, t * 0.5));
-    let fn2 = snoise(vec3f(st * params.flowScale * 2.1 + 7.3, -t * 0.35));
-    flowNoise = (fn1 * 0.6 + fn2 * 0.4) * 0.5 + 0.5;
-    hazeVec = vec2f(fn1, fn2) * params.haze;
+    let ht = hit.z;
+    let age = params.clock - ht;
+    if (ht < -100.0 || age < 0.0 || age > params.rippleDuration) { continue; }
+    let a = age / params.rippleDuration;
+    let r = params.rippleReach * (1.0 - pow(1.0 - a, 2.6));
+    let fade = pow(1.0 - a, 1.6);
+    let w = cellPx * 0.8 + 12.0 * dpr;
+    let dc = distance(centerPx, hit.xy);
+    let bc = (dc - r) / w;
+    let cellRing = exp(-bc * bc) * fade;
+    let sparkle = step(dc, r) * exp(-(r - dc) / (cellPx * 2.5))
+      * step(0.7, hash21(vec2f(key * 37.0, floor(params.clock * 14.0)))) * fade;
+    let flare = exp(-pow(dc / (cellPx * 1.4), 2.0)) * exp(-age * 6.0);
+    let toP = frag - hit.xy;
+    let dp = length(toP);
+    let bp = (dp - r) / (w * 0.7);
+    let wave = exp(-bp * bp);
+    let dirP = select(vec2f(0.0), toP / dp, dp > 0.5);
+    push += dirP * (-bp * wave) * fade * smoothstep(0.0, w, r);
+    lines += ((core + halo * 0.4) * (cellRing * 2.0 + sparkle * 1.4 + flare * 2.0)) * params.ripple;
+    fills += (bevel * (cellRing * 0.4 + flare * 0.8 + sparkle * 0.35) + wave * fade * 0.3) * params.ripple;
   }
 
-  let bp = min(frag, params.resolution - frag) / minAxis;
-  let rr = max(params.edgeFalloff, 0.02);
-  let hmix = clamp(0.5 + 0.5 * (bp.y - bp.x) / rr, 0.0, 1.0);
-  let edgeDist = mix(bp.y, bp.x, hmix) - rr * hmix * (1.0 - hmix);
-  let fresnel = pow(1.0 - smoothstep(0.0, params.edgeFalloff, edgeDist), 1.6) * params.edgeGlow;
+  let st = frag / minAxis;
+  var revealMask = 1.0;
+  var burn = 0.0;
+  if (params.reveal < 0.999) {
+    let n = snoise(vec3f(st * 3.5, 3.7)) * 0.5 + 0.5;
+    let bw = 0.05;
+    let gate = params.reveal * (1.0 + bw * 2.0) - bw;
+    revealMask = 1.0 - smoothstep(gate - bw, gate, 1.0 - n);
+    let lo = smoothstep(gate - bw, gate - bw * 0.2, 1.0 - n);
+    let hi = smoothstep(gate - bw * 0.15, gate, 1.0 - n);
+    burn = lo * (1.0 - hi) * step(0.001, params.reveal);
+  }
 
-  let pageMouse = vec2f(params.mouse.x, params.mouse.y - params.scroll);
-  let mouseSt = pageMouse / minAxis;
-  let mouseD = distance(pageFrag, pageMouse);
-  var hover = exp(-mouseD * mouseD / (params.hoverRadius * params.hoverRadius * 0.5)) * params.hoverGlow;
-  let hoverCell = cellInfo(mouseSt * params.cellScale).zw;
-  let sameCell = 1.0 - step(0.5, distance(hoverCell, cellId));
-  var charge = sameCell * params.hoverCharge;
-  hover *= 1.0 - params.hideOnHover;
-  charge *= 1.0 - params.hideOnHover;
+  let gain = params.intensity * revealMask;
+  let e = (lines + fills) * gain;
 
-  let revealHover = select(0.0, 1.0, params.gridRevealMode == 1.0 || params.gridRevealMode == 3.0);
-  let revealClick = select(0.0, 1.0, params.gridRevealMode == 2.0 || params.gridRevealMode == 3.0);
-  let allowHover = max(revealHover, select(0.0, 1.0, params.gridRevealMode == 0.0));
-  charge *= allowHover;
-  var hoverMask = 1.0 - smoothstep(params.gridRevealRadius * (1.0 - params.gridFade), params.gridRevealRadius, mouseD);
-  hoverMask *= 1.0 - params.hideOnHover;
-  let gridBoost = (revealHover * hoverMask + revealClick * impactBoost) * params.gridRevealStrength;
-
-  let gridEnergy = line * (params.gridOpacity + gridBoost + charge + flash + ringContrib * params.rippleIntensity * 5.0);
-  var energy = gridEnergy * (0.35 + fresnel * 0.4)
-    + fresnel * 0.5
-    + flash * 0.5
-    + flowNoise * params.flowIntensity * (0.12 + fresnel * 0.25 + line * 0.15)
-    + hover * (0.25 + line * 0.75 * allowHover)
-    + ringContrib * params.rippleIntensity;
-
-  let hide = 1.0 - params.hideOnHover * (1.0 - smoothstep(params.hoverRadius * 0.35, params.hoverRadius * 1.4, mouseD));
-
-  let warp = (-pushVec * params.refraction * 0.7 + hazeVec * 6.0) * revealMask * hide;
-  let refr = warp;
-  let texel = 1.0 / params.resolution;
-  let baseUv = clamp(inUv + refr * texel * vec2f(1.0, -1.0), vec2f(0.0), vec2f(1.0));
-  var content: vec4f;
+  // top-origin uv, so the GL engine's 1.0 - vUv.y flip is dropped; the push
+  // offset still lives in the bottom-origin frame, hence the y sign flip
+  let uv = position.xy / res;
+  var content = vec4f(0.0);
   if (params.hasContent > 0.5) {
-    content = textureSampleLevel(uContent, uSampler, baseUv, 0.0);
-    let ab = params.aberration * min(length(warp), 24.0) / 24.0;
+    let offset = push * params.refraction * revealMask;
+    let base = clamp(uv - offset / res * vec2f(1.0, -1.0), vec2f(0.0), vec2f(1.0));
+    content = textureSampleLevel(uContent, uSampler, base, 0.0);
+    let ab = params.aberration * min(length(offset) / dpr, 10.0) / 10.0;
     if (ab > 0.01) {
-      let abOff = normalize(warp + vec2f(1e-5)) * ab * texel * 3.0;
-      content.r = textureSampleLevel(uContent, uSampler, clamp(baseUv + abOff, vec2f(0.0), vec2f(1.0)), 0.0).r;
-      content.b = textureSampleLevel(uContent, uSampler, clamp(baseUv - abOff, vec2f(0.0), vec2f(1.0)), 0.0).b;
+      let ao = normalize(offset + 1e-5) * ab * 2.5 * dpr / res * vec2f(1.0, -1.0);
+      content.r = textureSampleLevel(uContent, uSampler, clamp(base - ao, vec2f(0.0), vec2f(1.0)), 0.0).r;
+      content.b = textureSampleLevel(uContent, uSampler, clamp(base + ao, vec2f(0.0), vec2f(1.0)), 0.0).b;
     }
-    if (params.pageReact > 0.001) {
-      let pageL = dot(content.rgb, vec3f(0.2126, 0.7152, 0.0722));
-      energy *= mix(1.0, 0.3 + pageL * 1.6, params.pageReact * revealMask);
-    }
-  } else {
-    content = vec4f(0.0);
   }
 
-  energy *= revealMask * hide;
+  let color = params.color;
+  let hot = color * e + max(e - 0.75, 0.0) * 0.45 * (color + 0.5) + (color + 0.4) * burn * 2.0;
+  let glow = hot / (1.0 + 0.5 * max(max(hot.r, hot.g), hot.b));
+  let glowA = clamp(max(max(glow.r, glow.g), glow.b), 0.0, 1.0);
+  let darkCol = content.rgb + glow;
+  let darkA = max(content.a, glowA);
 
-  let dimEff = params.dim * revealMask * (1.0 - hover * 0.5);
-  var col = content.rgb * (1.0 - dimEff);
-  if (params.tint > 0.001) {
-    let membrane = params.color / max(max(params.color.r, max(params.color.g, params.color.b)), 0.001);
-    col *= mix(vec3f(1.0), membrane * 0.92 + 0.08, params.tint * revealMask);
-  }
+  let ink = pow(color, vec3f(1.5)) * 0.85;
+  let inkA = clamp((lines * 0.8 + fills * 0.4) * gain + burn, 0.0, 0.9);
+  let lightCol = content.rgb * (1.0 - inkA) + ink * inkA;
+  let lightA = content.a * (1.0 - inkA) + inkA;
 
-  let fieldGlow = params.color * energy * params.opacity;
-  let dissolveGlow = params.edgeColor * dissolveEdge * params.dissolveGlow * hide;
-
-  let dark = 1.0 - params.pageLum;
-  let darkMix = clamp(dark * 1.4 - 0.2, 0.0, 1.0);
-  let rawAdd = fieldGlow + dissolveGlow;
-  let additive = rawAdd / (1.0 + 0.45 * max(max(rawAdd.r, rawAdd.g), rawAdd.b));
-  let aMax = max(max(additive.r, additive.g), additive.b);
-  let inked = col * exp(-(vec3f(aMax) - additive) * 1.7) * (1.0 - 0.18 * min(aMax, 1.0));
-  col = mix(inked, col + additive, darkMix);
-
-  let alpha = max(content.a, clamp(energy * params.opacity + dissolveEdge, 0.0, 1.0));
-  col = clamp(col, vec3f(0.0), vec3f(max(alpha, 0.001)));
+  let darkMix = clamp((1.0 - params.light) * 1.4 - 0.2, 0.0, 1.0);
+  let alpha = mix(lightA, darkA, darkMix);
+  let col = min(mix(lightCol, darkCol, darkMix), vec3f(alpha));
   var out: FieldOut;
   out.color = vec4f(col, alpha);
-  out.emission = vec4f(rawAdd, 1.0);
+  out.emission = vec4f(hot, 1.0);
   return out;
 }`;
 
@@ -542,17 +439,15 @@ struct BrightParams {
   return vec4f(c.rgb * gate, 1.0);
 }`;
 
+// The blur passes read their texel size from the source texture instead of a
+// uniform: one effect encodes all four levels inside a single frame, and
+// set() writes uniforms immediately, so every level would see the last value.
 const KAWASE_DOWN_SHADER = `
-struct BlurParams {
-  texel: vec2f,
-}
-
-@group(0) @binding(0) var<uniform> params: BlurParams;
-@group(0) @binding(1) var uScene: texture_2d<f32>;
-@group(0) @binding(2) var uSampler: sampler;
+@group(0) @binding(0) var uScene: texture_2d<f32>;
+@group(0) @binding(1) var uSampler: sampler;
 
 @fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let o = params.texel;
+  let o = 0.5 / vec2f(textureDimensions(uScene));
   var sum = textureSampleLevel(uScene, uSampler, uv, 0.0) * 4.0;
   sum += textureSampleLevel(uScene, uSampler, uv - o, 0.0);
   sum += textureSampleLevel(uScene, uSampler, uv + o, 0.0);
@@ -562,17 +457,12 @@ struct BlurParams {
 }`;
 
 const KAWASE_UP_SHADER = `
-struct BlurParams {
-  texel: vec2f,
-}
-
-@group(0) @binding(0) var<uniform> params: BlurParams;
-@group(0) @binding(1) var uScene: texture_2d<f32>;
-@group(0) @binding(2) var uBase: texture_2d<f32>;
-@group(0) @binding(3) var uSampler: sampler;
+@group(0) @binding(0) var uScene: texture_2d<f32>;
+@group(0) @binding(1) var uBase: texture_2d<f32>;
+@group(0) @binding(2) var uSampler: sampler;
 
 @fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
-  let o = params.texel;
+  let o = 1.0 / vec2f(textureDimensions(uScene));
   var sum = textureSampleLevel(uScene, uSampler, uv + vec2f(-o.x * 2.0, 0.0), 0.0);
   sum += textureSampleLevel(uScene, uSampler, uv + vec2f(-o.x, o.y), 0.0) * 2.0;
   sum += textureSampleLevel(uScene, uSampler, uv + vec2f(0.0, o.y * 2.0), 0.0);
@@ -581,17 +471,14 @@ struct BlurParams {
   sum += textureSampleLevel(uScene, uSampler, uv + vec2f(o.x, -o.y), 0.0) * 2.0;
   sum += textureSampleLevel(uScene, uSampler, uv + vec2f(0.0, -o.y * 2.0), 0.0);
   sum += textureSampleLevel(uScene, uSampler, uv + vec2f(-o.x, -o.y), 0.0) * 2.0;
-  let base = textureSampleLevel(uBase, uSampler, uv, 0.0);
-  return mix(base, sum / 12.0, 0.62);
+  return mix(textureSampleLevel(uBase, uSampler, uv, 0.0), sum / 12.0, 0.62);
 }`;
 
 const COMPOSITE_SHADER = `
 struct CompositeParams {
-  resolution: vec2f,
+  color: vec3f,
   bloomStrength: f32,
-  grain: f32,
-  time: f32,
-  pageLum: f32,
+  light: f32,
 }
 
 @group(0) @binding(0) var<uniform> params: CompositeParams;
@@ -599,24 +486,19 @@ struct CompositeParams {
 @group(0) @binding(2) var uBloom: texture_2d<f32>;
 @group(0) @binding(3) var uSampler: sampler;
 
-fn grainNoise(p: vec2f, t: f32) -> f32 {
-  var v = fract(vec3f(p.xyx) * vec3f(443.897, 441.423, 437.195) + t);
-  v += dot(v, v.yzx + 19.19);
-  return fract((v.x + v.y) * v.z) - 0.5;
-}
-
-@fragment fn fs_main(@location(0) uv: vec2f, @builtin(position) pos: vec4f) -> @location(0) vec4f {
+@fragment fn fs_main(@location(0) uv: vec2f) -> @location(0) vec4f {
   let scene = textureSampleLevel(uScene, uSampler, uv, 0.0);
   let bloom = textureSampleLevel(uBloom, uSampler, uv, 0.0).rgb * params.bloomStrength;
-  let darkMix = clamp((1.0 - params.pageLum) * 1.4 - 0.2, 0.0, 1.0);
   let bMax = max(max(bloom.r, bloom.g), bloom.b);
-  let inked = scene.rgb * exp(-(vec3f(bMax) - bloom) * 1.1) * (1.0 - 0.1 * min(bMax, 1.0));
-  var col = mix(inked, scene.rgb + bloom, darkMix);
-  let bloomLum = dot(bloom, vec3f(0.2126, 0.7152, 0.0722));
-  let alpha = clamp(scene.a + bloomLum, 0.0, 1.0);
-  let g = grainNoise(vec2f(pos.x, params.resolution.y - pos.y), fract(params.time) + 0.1);
-  col += g * params.grain * (0.15 + alpha * 0.25);
-  col = clamp(col, vec3f(0.0), vec3f(max(alpha, 0.001)));
+  let darkCol = scene.rgb + bloom;
+  let darkA = max(scene.a, clamp(bMax, 0.0, 1.0));
+  let ink = pow(params.color, vec3f(1.5)) * 0.85;
+  let inkA = clamp(bMax * 0.22, 0.0, 0.28);
+  let lightCol = scene.rgb * (1.0 - inkA) + ink * inkA;
+  let lightA = scene.a * (1.0 - inkA) + inkA;
+  let darkMix = clamp((1.0 - params.light) * 1.4 - 0.2, 0.0, 1.0);
+  let alpha = mix(lightA, darkA, darkMix);
+  let col = min(mix(lightCol, darkCol, darkMix), vec3f(alpha));
   return vec4f(col, alpha);
 }`;
 
@@ -626,8 +508,8 @@ export function supportsHtmlInCanvas(): boolean {
   const ctx = probe.getContext("2d") as ElementImageContext | null;
   return Boolean(
     ctx &&
-      typeof ctx.drawElementImage === "function" &&
-      typeof probe.requestPaint === "function",
+    typeof ctx.drawElementImage === "function" &&
+    typeof probe.requestPaint === "function",
   );
 }
 
@@ -647,45 +529,68 @@ function acquireGpu(): Promise<Gpu> {
   return sharedGpu;
 }
 
+function destroyTarget(value: Target | null) {
+  (value as unknown as { destroy?: () => void } | null)?.destroy?.();
+}
+
 const SHAPE_INDEX: Record<ForceFieldShape, number> = {
   hexagon: 0,
   triangle: 1,
   square: 2,
 };
 
-const REVEAL_INDEX: Record<ForceFieldGridReveal, number> = {
-  always: 0,
-  hover: 1,
-  click: 2,
-  both: 3,
-};
-
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(Math.max(value, min), max);
-
-function destroyTarget(t: Target | null) {
-  (t as unknown as { destroy?: () => void } | null)?.destroy?.();
-}
-
 export function createForceField(
   elements: ForceFieldElements,
   options: ForceFieldOptions = {},
 ): ForceFieldInstance | null {
   if (!supportsWebGPU()) return null;
-  const config = { ...DEFAULTS, ...resolveOptions(DEFAULTS, options) };
-  const { source, content, output } = elements;
+  try {
+    return initializeForceField(elements, options);
+  } catch (error) {
+    console.error("ForceField initialization failed:", error);
+    return null;
+  }
+}
 
-  const sourceCtx = source.getContext("2d") as ElementImageContext | null;
-  const paintable = source as PaintableCanvas;
+function initializeForceField(
+  elements: ForceFieldElements,
+  options: ForceFieldOptions,
+): ForceFieldInstance | null {
+  const config = { ...DEFAULTS, ...resolveOptions(DEFAULTS, options) };
+  const { output } = elements;
+  const source = elements.source ?? null;
+  const content = elements.content ?? null;
+
+  const sourceCtx = source
+    ? (source.getContext("2d") as ElementImageContext | null)
+    : null;
+  const paintable = source as PaintableCanvas | null;
   const htmlInCanvas = Boolean(
     !isHtmlInCanvasBlocked() &&
+    source &&
+    content &&
     source.contains(content) &&
     sourceCtx &&
-      typeof sourceCtx.drawElementImage === "function" &&
-      typeof paintable.requestPaint === "function",
+    typeof sourceCtx.drawElementImage === "function" &&
+    typeof paintable?.requestPaint === "function",
   );
 
-  if (htmlInCanvas) prepareHtmlInCanvas(source, content);
+  if (htmlInCanvas) prepareHtmlInCanvas(source!, content!);
+
+  let destroyed = false;
+  let contentDirty = false;
+  let wake = () => {};
+
+  if (htmlInCanvas) {
+    paintable!.onpaint = () => {
+      try {
+        sourceCtx!.reset();
+        drawHtmlInCanvas(source!, sourceCtx!, content!, true);
+        contentDirty = true;
+        wake();
+      } catch {}
+    };
+  }
 
   let gpu: Gpu | null = null;
   let screen: Surface | null = null;
@@ -696,80 +601,87 @@ export function createForceField(
   let compositeFx: Effect | null = null;
   let sceneTarget: Target | null = null;
   let brightTarget: Target | null = null;
-  const downTargets: Target[] = [];
-  const upTargets: Target[] = [];
+  let downTargets: Target[] = [];
+  let upTargets: Target[] = [];
   let contentTexture: Texture | null = null;
   let fallback2d: CanvasRenderingContext2D | null = null;
-  let contentDirty = false;
-  let pageLum = 0;
-  let wake = () => {};
+  let textureUploadErrorLogged = false;
 
-  function readPageLum(): number {
-    try {
-      const probe = document.createElement("canvas");
-      probe.width = probe.height = 1;
-      const pctx = probe.getContext("2d", { willReadFrequently: true });
-      if (!pctx) return 0;
-      let el: Element | null = content;
-      while (el instanceof Element) {
-        const bgColor = getComputedStyle(el).backgroundColor;
-        if (bgColor && bgColor !== "transparent") {
-          pctx.clearRect(0, 0, 1, 1);
-          pctx.fillStyle = bgColor;
-          pctx.fillRect(0, 0, 1, 1);
-          const d = pctx.getImageData(0, 0, 1, 1).data;
-          if (d[3] > 128) {
-            return (0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]) / 255;
-          }
+  const clamp = (value: number, min: number, max: number) =>
+    Math.min(Math.max(value, min), max);
+
+  /* page luminance, 0 dark to 1 light: the field glows on dark pages and
+     inks on light ones */
+  let pageLight = 0;
+  const probe = document.createElement("canvas");
+  probe.width = probe.height = 1;
+  const probeCtx = probe.getContext("2d", { willReadFrequently: true });
+  function syncBacking() {
+    pageLight = 0;
+    if (!probeCtx) return;
+    let el: Element | null = content ?? output.parentElement ?? output;
+    while (el) {
+      const background = getComputedStyle(el).backgroundColor;
+      if (background && background !== "transparent") {
+        probeCtx.clearRect(0, 0, 1, 1);
+        probeCtx.fillStyle = background;
+        probeCtx.fillRect(0, 0, 1, 1);
+        const d = probeCtx.getImageData(0, 0, 1, 1).data;
+        if (d[3] > 128) {
+          pageLight = (0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]) / 255;
+          return;
         }
-        el = el.parentElement;
       }
-    } catch {}
-    return 0;
+      el = el.parentElement;
+    }
   }
 
-  if (htmlInCanvas) {
-    paintable.onpaint = () => {
-      try {
-        sourceCtx!.reset();
-        drawHtmlInCanvas(source, sourceCtx!, content, true);
-        contentDirty = true;
-        wake();
-      } catch {}
-    };
-  }
-
-  const hitData: [number, number, number, number][] = Array.from(
-    { length: MAX_HITS },
-    () => [0, 0, -999, 0],
-  );
+  const hitPos = new Float32Array(MAX_HITS * 2);
+  const hitTime = new Float32Array(MAX_HITS).fill(-999);
   let hitIndex = 0;
+  const trail = new Float32Array(TRAIL * 3);
+  for (let i = 0; i < TRAIL; i++) trail[i * 3 + 2] = -999;
+  let trailIndex = 0;
   let mouseX = -9999;
   let mouseY = -9999;
+  let mouseInside = false;
+  let mouseFade = 0;
+  let lastTrailX = -9999;
+  let lastTrailY = -9999;
+  let lastTrailTime = -999;
+
+  /* array<vec4f, N> uniforms take an array of 4-element arrays; these are
+     refilled from the flat buffers above on every render */
+  const trailUniform = Array.from({ length: TRAIL }, () => [0, 0, -999, 0]);
+  const hitUniform = Array.from({ length: MAX_HITS }, () => [0, 0, -999, 0]);
+
   let dpr = 1;
 
-  function resizeGpuTargets(width: number, height: number) {
-    if (!sceneTarget || !brightTarget) return;
-    if (sceneTarget.size[0] !== width || sceneTarget.size[1] !== height) {
-      sceneTarget.resize([width, height]);
+  function sizeTarget(value: Target | undefined | null, width: number, height: number) {
+    if (!value) return;
+    if (value.size[0] !== width || value.size[1] !== height) {
+      value.resize([width, height]);
     }
+  }
+
+  function syncTargets(width: number, height: number) {
+    sizeTarget(sceneTarget, width, height);
     let bw = Math.max(1, width >> 1);
     let bh = Math.max(1, height >> 1);
-    if (brightTarget.size[0] !== bw || brightTarget.size[1] !== bh) {
-      brightTarget.resize([bw, bh]);
-    }
+    sizeTarget(brightTarget, bw, bh);
+    const downSizes: [number, number][] = [];
     for (let i = 0; i < MIPS; i++) {
       bw = Math.max(1, bw >> 1);
       bh = Math.max(1, bh >> 1);
-      const down = downTargets[i];
-      if (down.size[0] !== bw || down.size[1] !== bh) down.resize([bw, bh]);
+      sizeTarget(downTargets[i], bw, bh);
+      downSizes.push([bw, bh]);
     }
     for (let i = MIPS - 1; i >= 0; i--) {
-      const up = i === 0 ? brightTarget : downTargets[i - 1];
-      const targetUp = upTargets[i];
-      if (targetUp.size[0] !== up.size[0] || targetUp.size[1] !== up.size[1]) {
-        targetUp.resize([up.size[0], up.size[1]]);
-      }
+      const [uw, uh] =
+        i === 0
+          ? [Math.max(1, width >> 1), Math.max(1, height >> 1)]
+          : downSizes[i - 1];
+      sizeTarget(upTargets[i], uw, uh);
     }
   }
 
@@ -784,65 +696,69 @@ export function createForceField(
       output.width = width;
       output.height = height;
     }
-    resizeGpuTargets(width, height);
+    syncTargets(width, height);
     if (htmlInCanvas) {
-      const sourceWidth = Math.max(1, Math.round(source.clientWidth * dpr));
-      const sourceHeight = Math.max(1, Math.round(source.clientHeight * dpr));
-      if (
-        source.width !== sourceWidth ||
-        source.height !== sourceHeight
-      ) {
-        source.width = sourceWidth;
-        source.height = sourceHeight;
+      const sourceWidth = Math.max(1, Math.round(source!.clientWidth * dpr));
+      const sourceHeight = Math.max(1, Math.round(source!.clientHeight * dpr));
+      if (source!.width !== sourceWidth || source!.height !== sourceHeight) {
+        source!.width = sourceWidth;
+        source!.height = sourceHeight;
       }
-      paintable.requestPaint!();
+      paintable!.requestPaint!();
     }
   }
 
+  syncBacking();
   syncCanvasSize();
 
-  function ensureContentTexture(): Texture {
-    const w = Math.max(1, source.width);
-    const h = Math.max(1, source.height);
-    if (
-      !contentTexture ||
-      contentTexture.size[0] !== w ||
-      contentTexture.size[1] !== h
-    ) {
-      contentTexture?.destroy();
-      contentTexture = gpu!.device.createTexture({
-        size: [w, h],
-        format: "rgba8unorm",
-        usage: ["texture_binding", "copy_dst", "render_attachment"],
-        label: "force-field.content",
-      });
-    }
-    return contentTexture;
+  function pageMode() {
+    return htmlInCanvas && config.layer === "page";
   }
 
+  /* outside page mode the capture stays on the source canvas, so switching
+     layer on a live instance never blanks the content */
   function uploadContent() {
-    if (!htmlInCanvas || !contentDirty || !gpu) return;
+    if (!htmlInCanvas || !contentDirty || !gpu || !fieldFx) return;
     contentDirty = false;
-    pageLum = readPageLum();
-    const texture = ensureContentTexture();
-    gpu.gpu.queue.copyExternalImageToTexture(
-      { source },
-      { texture: texture.gpu },
-      [source.width, source.height],
-    );
-    fieldFx?.set({ uContent: texture });
-    sourceCtx!.clearRect(0, 0, source.width, source.height);
+    if (!pageMode()) return;
+    const width = Math.max(1, source!.width);
+    const height = Math.max(1, source!.height);
+    try {
+      if (
+        !contentTexture ||
+        contentTexture.size[0] !== width ||
+        contentTexture.size[1] !== height
+      ) {
+        contentTexture?.destroy();
+        contentTexture = gpu.device.createTexture({
+          size: [width, height],
+          format: "rgba8unorm",
+          usage: ["texture_binding", "copy_dst", "render_attachment"],
+          label: "force-field.content",
+        });
+        fieldFx.set({ uContent: contentTexture });
+      }
+      gpu.gpu.queue.copyExternalImageToTexture(
+        { source: source! },
+        { texture: contentTexture.gpu },
+        [width, height],
+      );
+      textureUploadErrorLogged = false;
+    } catch (error) {
+      if (!textureUploadErrorLogged) {
+        textureUploadErrorLogged = true;
+        console.warn("ForceField could not upload its content texture:", error);
+      }
+    }
+    sourceCtx!.clearRect(0, 0, source!.width, source!.height);
   }
 
-  function renderFallback() {
-    if (!fallback2d || !htmlInCanvas || !contentDirty) return;
-    contentDirty = false;
-    fallback2d.clearRect(0, 0, output.width, output.height);
-    fallback2d.drawImage(source, 0, 0, output.width, output.height);
-    sourceCtx!.clearRect(0, 0, source.width, source.height);
+  function rippleDuration() {
+    return 1.8 / clamp(config.rippleSpeed, 0.2, 4);
   }
 
   let time = 3.7;
+  let clock = 10;
 
   function render() {
     if (
@@ -855,116 +771,117 @@ export function createForceField(
       !compositeFx ||
       !sceneTarget ||
       !brightTarget
-    )
+    ) {
       return;
+    }
     uploadContent();
     const width = output.width;
     const height = output.height;
+    const [r, g, b] = config.color;
+
+    for (let i = 0; i < TRAIL; i++) {
+      const slot = trailUniform[i];
+      slot[0] = trail[i * 3];
+      slot[1] = trail[i * 3 + 1];
+      slot[2] = trail[i * 3 + 2];
+    }
+    for (let i = 0; i < MAX_HITS; i++) {
+      const slot = hitUniform[i];
+      slot[0] = hitPos[i * 2];
+      slot[1] = hitPos[i * 2 + 1];
+      slot[2] = hitTime[i];
+    }
 
     fieldFx.set({
       params: {
-        hits: hitData,
+        trail: trailUniform,
+        hits: hitUniform,
+        color: [r, g, b],
+        intensity: clamp(config.intensity, 0, 1),
+        mouse: [mouseX * dpr, height - mouseY * dpr, mouseFade],
+        hasContent: pageMode() ? 1 : 0,
         resolution: [width, height],
+        dpr,
         time,
+        clock,
         shape: SHAPE_INDEX[config.shape] ?? 0,
-        color: config.color,
-        edgeColor: config.edgeColor,
-        opacity: clamp(config.opacity, 0, 1),
-        cellScale: clamp(config.cellScale, 4, 80),
-        lineWidth: clamp(config.lineWidth, 0.005, 0.2),
-        gridOpacity: clamp(config.gridOpacity, 0, 1),
-        gridRevealMode: REVEAL_INDEX[config.gridReveal] ?? 2,
-        gridRevealStrength: clamp(config.gridRevealStrength, 0, 3),
-        gridRevealRadius: clamp(config.gridRevealRadius, 60, 800) * dpr,
-        gridFade: clamp(config.gridFade, 0.02, 1),
-        flashSpeed: clamp(config.flashSpeed, 0, 4),
-        flashIntensity: clamp(config.flashIntensity, 0, 1),
-        flowScale: clamp(config.flowScale, 0.5, 12),
-        flowSpeed: clamp(config.flowSpeed, 0, 4),
-        flowIntensity: clamp(config.flowIntensity, 0, 4),
-        edgeGlow: clamp(config.edgeGlow, 0, 4),
-        edgeFalloff: clamp(config.edgeFalloff, 0.02, 0.6),
+        cellPx: Math.min(width, height) / clamp(config.cellScale, 4, 80),
+        vignette: clamp(config.vignette, 0, 1),
+        lattice: clamp(config.lattice, 0, 1),
+        flow: clamp(config.flow, 0, 1),
+        flicker: clamp(config.flicker, 0, 1),
+        edgeGlow: clamp(config.edgeGlow, 0, 1),
+        charge: clamp(config.charge, 0, 1),
+        chargeRadius: clamp(config.chargeRadius, 40, 600) * dpr,
+        ripple: clamp(config.ripple, 0, 1),
+        rippleDuration: rippleDuration(),
+        rippleReach: Math.hypot(width, height) * 0.42,
+        refraction: clamp(config.refraction, 0, 1) * 34 * dpr,
+        aberration: clamp(config.aberration, 0, 1),
         reveal: clamp(config.reveal, 0, 1),
-        dissolveScale: clamp(config.dissolveScale, 0.5, 12),
-        dissolveWidth: clamp(config.dissolveWidth, 0.005, 0.2),
-        dissolveGlow: clamp(config.dissolveGlow, 0, 12),
-        rippleSpeed: clamp(config.rippleSpeed, 0.1, 4),
-        rippleWidth: clamp(config.rippleWidth, 0.01, 0.4),
-        rippleBlend: clamp(config.rippleBlend, 0, 1),
-        rippleDuration: clamp(config.rippleDuration, 0.3, 5),
-        rippleIntensity: clamp(config.rippleIntensity, 0, 8),
-        rippleMaxRadius: clamp(config.rippleMaxRadius, 0.1, 2),
-        impactRadius: clamp(config.impactRadius, 0, 0.5),
-        refraction: clamp(config.refraction, 0, 60),
-        aberration: clamp(config.aberration, 0, 8),
-        haze: clamp(config.haze, 0, 2),
-        pageReact: clamp(config.pageReact, 0, 1),
-        tint: clamp(config.tint, 0, 1),
-        mouse: [mouseX * dpr, height - mouseY * dpr],
-        hoverGlow: clamp(config.hoverGlow, 0, 3),
-        hoverRadius: clamp(config.hoverRadius, 40, 600) * dpr,
-        hoverCharge: clamp(config.hoverCharge, 0, 2),
-        hideOnHover: config.hideOnHover ? 1 : 0,
-        scroll: content.scrollTop * dpr,
-        dim: clamp(config.dim, 0, 1),
-        hasContent: htmlInCanvas ? 1 : 0,
-        pageLum,
+        light: pageLight,
+        scroll: (content ? content.scrollTop : 0) * dpr * PARALLAX,
       },
     });
+
     const bloomOn = config.bloom > 0.001;
+    const scene = sceneTarget;
+    const bright = brightTarget;
+    const view = screen;
+    const field = fieldFx;
+    const brightPass = brightFx;
+    const downPass = downFx;
+    const upPass = upFx;
+    const compositePass = compositeFx;
+
+    if (bloomOn) {
+      brightPass.set({
+        uScene: scene.colors[1],
+        params: { threshold: 0.2 },
+      });
+    }
+    compositePass.set({
+      uScene: scene,
+      uBloom: bloomOn ? upTargets[0] : scene,
+      params: {
+        color: [r, g, b],
+        bloomStrength: bloomOn ? clamp(config.bloom, 0, 1) * 1.6 : 0,
+        light: pageLight,
+      },
+    });
+
     gpuFrame(gpu, (f) => {
-      f.pass(sceneTarget!, fieldFx!);
-
+      f.pass(scene, field);
       if (bloomOn) {
-        brightFx!.set({
-          uScene: sceneTarget!.colors[1],
-          params: { threshold: clamp(config.bloomThreshold, 0, 1) },
-        });
-        f.pass(brightTarget!, brightFx!);
-
-        let src: Target = brightTarget!;
+        f.pass(bright, brightPass);
+        let src: Target = bright;
         for (let i = 0; i < MIPS; i++) {
-          const dst = downTargets[i];
-          downFx!.set({
-            uScene: src,
-            params: { texel: [0.5 / src.size[0], 0.5 / src.size[1]] },
-          });
-          f.pass(dst, downFx!);
-          src = dst;
+          downPass.set({ uScene: src });
+          f.pass(downTargets[i], downPass);
+          src = downTargets[i];
         }
         for (let i = MIPS - 1; i >= 0; i--) {
-          const base = i === 0 ? brightTarget! : downTargets[i - 1];
-          const dst = upTargets[i];
-          upFx!.set({
-            uScene: src,
-            uBase: base,
-            params: { texel: [1 / src.size[0], 1 / src.size[1]] },
-          });
-          f.pass(dst, upFx!);
-          src = dst;
+          const base = i === 0 ? bright : downTargets[i - 1];
+          upPass.set({ uScene: src, uBase: base });
+          f.pass(upTargets[i], upPass);
+          src = upTargets[i];
         }
       }
-
-      compositeFx!.set({
-        uScene: sceneTarget!,
-        uBloom: bloomOn ? upTargets[0] : sceneTarget!,
-        params: {
-          resolution: [width, height],
-          bloomStrength: bloomOn ? clamp(config.bloom, 0, 3) : 0,
-          grain: clamp(config.grain, 0, 1),
-          time,
-          pageLum,
-        },
-      });
-      f.pass(screen!, compositeFx!);
+      f.pass(view, compositePass);
     });
+  }
+
+  function renderFallback() {
+    if (!fallback2d || !htmlInCanvas || !contentDirty) return;
+    contentDirty = false;
+    fallback2d.clearRect(0, 0, output.width, output.height);
+    fallback2d.drawImage(source!, 0, 0, output.width, output.height);
   }
 
   let raf = 0;
   let lastTime = performance.now();
   let lastDraw = 0;
-  let lastInput = 0;
-  let destroyed = false;
+  let lastInput = -999;
   let running = false;
   let visible = true;
 
@@ -988,24 +905,28 @@ export function createForceField(
     }
     const delta = Math.min((now - lastTime) / 1000, 1 / 30);
     lastTime = now;
-    if (!reducedMotion) time += delta;
+    clock += delta;
+    if (!reducedMotion) time += delta * clamp(config.speed, 0, 3);
+    const fadeTarget = mouseInside ? 1 : 0;
+    mouseFade += (fadeTarget - mouseFade) * (1 - Math.exp(-delta * 8));
+    if (Math.abs(fadeTarget - mouseFade) < 0.002) mouseFade = fadeTarget;
     let ripplesLive = false;
     for (let i = 0; i < MAX_HITS; i++) {
-      if (
-        hitData[i][2] > -900 &&
-        time - hitData[i][2] < config.rippleDuration + 0.3
-      ) {
+      if (hitTime[i] > -900 && clock - hitTime[i] < rippleDuration() + 0.1) {
         ripplesLive = true;
         break;
       }
     }
-    const active =
-      ripplesLive || now - lastInput < 500 || reducedMotion || contentDirty;
-    if (active || now - lastDraw >= 31) {
+    const busy =
+      ripplesLive ||
+      contentDirty ||
+      clock - lastInput < TRAIL_LIFE ||
+      mouseFade !== fadeTarget;
+    if (busy || reducedMotion || now - lastDraw >= 31) {
       render();
       lastDraw = now;
     }
-    if (reducedMotion && !contentDirty) {
+    if (reducedMotion && !busy) {
       running = false;
       return;
     }
@@ -1025,60 +946,61 @@ export function createForceField(
     .then((device) => {
       if (destroyed) return;
       gpu = device;
-      screen = surface(gpu, output, {
+      screen = surface(device, output, {
+        size: [output.width, output.height],
         autoResize: false,
         alphaMode: "premultiplied",
         label: "force-field",
       });
-      sceneTarget = target(gpu, {
-        size: [Math.max(1, output.width), Math.max(1, output.height)],
-        colors: [{ format: "rgba8unorm" }, { format: "rgba16float" }],
-        label: "force-field.scene",
-      });
-      brightTarget = target(gpu, {
-        size: [2, 2],
-        format: "rgba16float",
-        label: "force-field.bright",
-      });
-      for (let i = 0; i < MIPS; i++) {
-        downTargets.push(
-          target(gpu, {
-            size: [2, 2],
-            format: "rgba16float",
-            label: `force-field.down-${i}`,
-          }),
-        );
-        upTargets.push(
-          target(gpu, {
-            size: [2, 2],
-            format: "rgba16float",
-            label: `force-field.up-${i}`,
-          }),
-        );
-      }
-      const linear = sampler(gpu, {
+      const linear = sampler(device, {
         minFilter: "linear",
         magFilter: "linear",
         addressModeU: "clamp-to-edge",
         addressModeV: "clamp-to-edge",
       });
-      fieldFx = gpuEffect(gpu, FIELD_SHADER, {
-        label: "force-field.field",
-        set: { uSampler: linear, uContent: ensureContentTexture() },
+      contentTexture = device.device.createTexture({
+        size: [1, 1],
+        format: "rgba8unorm",
+        usage: ["texture_binding", "copy_dst", "render_attachment"],
+        label: "force-field.content",
       });
-      brightFx = gpuEffect(gpu, BRIGHT_SHADER, {
+      sceneTarget = target(device, {
+        size: [1, 1],
+        colors: [{ format: "rgba8unorm" }, { format: "rgba16float" }],
+        clearColor: [0, 0, 0, 0],
+        label: "force-field.scene",
+      });
+      const float = (label: string) =>
+        target(device, {
+          size: [1, 1],
+          format: "rgba16float",
+          clearColor: [0, 0, 0, 0],
+          label,
+        });
+      brightTarget = float("force-field.bright");
+      downTargets = [];
+      upTargets = [];
+      for (let i = 0; i < MIPS; i++) {
+        downTargets.push(float(`force-field.down-${i}`));
+        upTargets.push(float(`force-field.up-${i}`));
+      }
+      fieldFx = gpuEffect(device, FIELD_SHADER, {
+        label: "force-field.field",
+        set: { uSampler: linear, uContent: contentTexture },
+      });
+      brightFx = gpuEffect(device, BRIGHT_SHADER, {
         label: "force-field.bright",
         set: { uSampler: linear },
       });
-      downFx = gpuEffect(gpu, KAWASE_DOWN_SHADER, {
+      downFx = gpuEffect(device, KAWASE_DOWN_SHADER, {
         label: "force-field.down",
         set: { uSampler: linear },
       });
-      upFx = gpuEffect(gpu, KAWASE_UP_SHADER, {
+      upFx = gpuEffect(device, KAWASE_UP_SHADER, {
         label: "force-field.up",
         set: { uSampler: linear },
       });
-      compositeFx = gpuEffect(gpu, COMPOSITE_SHADER, {
+      compositeFx = gpuEffect(device, COMPOSITE_SHADER, {
         label: "force-field.composite",
         set: { uSampler: linear },
       });
@@ -1091,48 +1013,74 @@ export function createForceField(
         "ForceField: WebGPU unavailable, showing content without the effect.",
         error,
       );
+      if (!htmlInCanvas || screen) return;
       fallback2d = output.getContext("2d");
       contentDirty = true;
       start();
     });
 
+  start();
+
   function spawnHit(x: number, y: number) {
+    if (reducedMotion) return;
     const idx = hitIndex % MAX_HITS;
     hitIndex++;
-    hitData[idx][0] = x * dpr;
-    hitData[idx][1] = output.height - y * dpr - content.scrollTop * dpr;
-    hitData[idx][2] = time;
-    lastInput = performance.now();
+    hitPos[idx * 2] = x * dpr;
+    hitPos[idx * 2 + 1] = output.height - y * dpr;
+    hitTime[idx] = clock;
     start();
-  }
-
-  function onPointerDown(event: PointerEvent) {
-    if (!config.clickRipples) return;
-    const rect = output.getBoundingClientRect();
-    const x = event.clientX - rect.left;
-    const y = event.clientY - rect.top;
-    spawnHit(x, y);
-    config.onHit?.(x, y);
   }
 
   const rectCache = createRectCache(output);
 
-  function onPointerMove(event: PointerEvent) {
+  function localPoint(event: PointerEvent) {
     const rect = rectCache.current;
-    mouseX = event.clientX - rect.left;
-    mouseY = event.clientY - rect.top;
-    lastInput = performance.now();
+    return { x: event.clientX - rect.left, y: event.clientY - rect.top, rect };
+  }
+
+  function onPointerDown(event: PointerEvent) {
+    if (!config.clickRipples) return;
+    const { x, y, rect } = localPoint(event);
+    if (x < 0 || y < 0 || x > rect.width || y > rect.height) return;
+    spawnHit(x, y);
+    config.onHit?.(x, y);
+  }
+
+  function onPointerMove(event: PointerEvent) {
+    const { x, y, rect } = localPoint(event);
+    mouseInside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height;
+    if (!mouseInside) return;
+    mouseX = x;
+    mouseY = y;
+    lastInput = clock;
+    const moved = Math.hypot(x - lastTrailX, y - lastTrailY);
+    if (moved > 14 || (moved > 2 && clock - lastTrailTime > 0.06)) {
+      const idx = trailIndex % TRAIL;
+      trailIndex++;
+      trail[idx * 3] = x * dpr;
+      trail[idx * 3 + 1] = output.height - y * dpr;
+      trail[idx * 3 + 2] = clock;
+      lastTrailX = x;
+      lastTrailY = y;
+      lastTrailTime = clock;
+    }
     start();
   }
 
   function onPointerLeave() {
-    mouseX = -9999;
-    mouseY = -9999;
+    mouseInside = false;
+    start();
   }
 
-  content.addEventListener("pointerdown", onPointerDown);
-  content.addEventListener("pointermove", onPointerMove, { passive: true });
-  content.addEventListener("pointerleave", onPointerLeave);
+  /* with content, events come from it (so panels laid over the field don't
+     trigger it); without, the field listens to the window */
+  const pointerTarget: EventTarget = content ?? window;
+  const leaveTarget: EventTarget = content ?? document.documentElement;
+  pointerTarget.addEventListener("pointerdown", onPointerDown as EventListener);
+  pointerTarget.addEventListener("pointermove", onPointerMove as EventListener, {
+    passive: true,
+  });
+  leaveTarget.addEventListener("pointerleave", onPointerLeave);
 
   function onMotionChange() {
     reducedMotion = motionQuery.matches;
@@ -1141,17 +1089,35 @@ export function createForceField(
   motionQuery.addEventListener("change", onMotionChange);
 
   function onScroll() {
-    lastInput = performance.now();
+    lastInput = clock;
     start();
   }
-  content.addEventListener("scroll", onScroll, { passive: true });
+  content?.addEventListener("scroll", onScroll, { passive: true });
+
+  let themeTimer = 0;
+  function onThemeShift() {
+    syncBacking();
+    window.clearTimeout(themeTimer);
+    themeTimer = window.setTimeout(() => {
+      syncBacking();
+      start();
+    }, 300);
+    start();
+  }
+  const themeObserver = new MutationObserver(onThemeShift);
+  themeObserver.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["class", "style", "data-theme"],
+  });
+  const schemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  schemeQuery.addEventListener("change", onThemeShift);
 
   const observer = createCanvasResizeObserver(() => {
     syncCanvasSize();
     start();
   });
   observer.observe(output);
-  observer.observe(content);
+  if (content) observer.observe(content);
 
   let intersecting = true;
   function syncVisibility() {
@@ -1206,20 +1172,35 @@ export function createForceField(
       destroyed = true;
       rectCache.destroy();
       cancelAnimationFrame(raf);
+      window.clearTimeout(themeTimer);
       observer.disconnect();
       intersection.disconnect();
+      themeObserver.disconnect();
+      schemeQuery.removeEventListener("change", onThemeShift);
       document.removeEventListener("visibilitychange", syncVisibility);
       motionQuery.removeEventListener("change", onMotionChange);
-      content.removeEventListener("scroll", onScroll);
-      content.removeEventListener("pointerdown", onPointerDown);
-      content.removeEventListener("pointermove", onPointerMove);
-      content.removeEventListener("pointerleave", onPointerLeave);
+      content?.removeEventListener("scroll", onScroll);
+      pointerTarget.removeEventListener(
+        "pointerdown",
+        onPointerDown as EventListener,
+      );
+      pointerTarget.removeEventListener(
+        "pointermove",
+        onPointerMove as EventListener,
+      );
+      leaveTarget.removeEventListener("pointerleave", onPointerLeave);
+      for (const value of [sceneTarget, brightTarget, ...downTargets, ...upTargets]) {
+        destroyTarget(value);
+      }
+      sceneTarget = null;
+      brightTarget = null;
+      downTargets = [];
+      upTargets = [];
       contentTexture?.destroy();
-      destroyTarget(sceneTarget);
-      destroyTarget(brightTarget);
-      for (const target of [...downTargets, ...upTargets]) destroyTarget(target);
+      contentTexture = null;
       screen?.dispose();
-      if (htmlInCanvas) paintable.onpaint = null;
+      screen = null;
+      if (htmlInCanvas) paintable!.onpaint = null;
     },
   };
 }

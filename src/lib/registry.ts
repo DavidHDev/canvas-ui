@@ -103,7 +103,7 @@ const COMPONENTS: Record<string, ComponentDef> = {
   "force-field": {
     base: "ForceField",
     description:
-      "Projects an energy shield lattice over your live HTML. The cursor charges cells as it crosses them and every click detonates a shockwave ripple that refracts the page beneath, with bloom, grain, and a burning reveal dissolve. The HTML stays interactive. No dependencies.",
+      "An energy shield that frames your page and keeps the middle clear for reading. Cells charge up under the cursor and every click sends a shockwave through the lattice, bending live HTML with html-in-canvas and sitting behind or over your content everywhere else. No dependencies.",
   },
   "particle-object": {
     base: "ParticleObject",
@@ -122,6 +122,11 @@ const COMPONENTS: Record<string, ComponentDef> = {
     description:
       "Dissolves everything below a chosen line into drifting sand that reassembles as you scroll. The HTML stays interactive. No dependencies.",
   },
+  "particle-select": {
+    base: "ParticleSelect",
+    description:
+      "A select whose menu assembles out of pixel particles, a 1-bit dither or ASCII characters as it opens, then dissolves in the picked option's color and pours back into the trigger. Keyboard and screen reader friendly, themed with CSS variables. Works in every browser; with html-in-canvas the particles come from the live menu. No dependencies.",
+  },
   peel: {
     base: "Peel",
     description:
@@ -130,7 +135,7 @@ const COMPONENTS: Record<string, ComponentDef> = {
   glitch: {
     base: "Glitch",
     description:
-      "Broadcast glitch bursts that tear the page into shifted slices with RGB splits, corrupted blocks, and analog noise, then settle back to a clean read. The HTML stays interactive. No dependencies.",
+      "Glitches a page, an image or a video with torn slices, color splits, datamosh, pixel stretch, mosaic, color corruption and dropout bars, in timed bursts or on hover, click and scroll. Works in every browser; with html-in-canvas it glitches your live HTML and keeps the text readable. No dependencies.",
   },
   "glyph-rain": {
     base: "GlyphRain",

@@ -6,7 +6,6 @@ import {
   presets,
   radio,
   scrub,
-  toggle,
 } from "@/components/demos/control-schema";
 import { DemoControls } from "@/components/demos/demo-controls";
 import { StageHint } from "@/components/demos/demo-stage";
@@ -16,7 +15,17 @@ import { ForceField } from "@/components/docs/live/ForceField";
 import { DocsScene } from "@/demos/scenes";
 
 const CONTROLS = {
-  color: color("Field color", "#26adff", { group: "Field" }),
+  layer: radio(
+    "Layer",
+    "page",
+    [
+      { value: "page", label: "Page" },
+      { value: "background", label: "Behind" },
+      { value: "foreground", label: "Over" },
+    ],
+    { group: "Field" },
+  ),
+  color: color("Color", "#26adff", { group: "Field" }),
   shape: radio(
     "Cells",
     "hexagon",
@@ -27,6 +36,8 @@ const CONTROLS = {
     ],
     { group: "Field" },
   ),
+  intensity: scrub("Intensity", 0.7, { min: 0, max: 1, step: 0.05, group: "Field" }),
+  vignette: scrub("Clear center", 0.85, { min: 0, max: 1, step: 0.05, group: "Field" }),
   cellScale: scrub("Cells across", 16, {
     min: 6,
     max: 60,
@@ -34,130 +45,57 @@ const CONTROLS = {
     decimals: 0,
     group: "Field",
   }),
-  gridOpacity: scrub("Lattice", 0.15, { min: 0, max: 1, step: 0.05, group: "Field" }),
-  gridReveal: radio(
-    "Show lattice",
-    "click",
-    [
-      { value: "always", label: "Always" },
-      { value: "hover", label: "Hover" },
-      { value: "click", label: "Click" },
-      { value: "both", label: "Both" },
-    ],
-    { group: "Cursor" },
-  ),
-  hoverCharge: scrub("Cell charge", 1.6, { min: 0, max: 2, step: 0.05, group: "Cursor" }),
-  hoverGlow: scrub("Cursor glow", 0.25, { min: 0, max: 3, step: 0.05, group: "Cursor" }),
-  hoverRadius: scrub("Cursor radius", 350, {
+  lattice: scrub("Lattice", 0.4, { min: 0, max: 1, step: 0.05, group: "Energy" }),
+  flow: scrub("Energy flow", 0.5, { min: 0, max: 1, step: 0.05, group: "Energy" }),
+  flicker: scrub("Flicker", 0.4, { min: 0, max: 1, step: 0.05, group: "Energy" }),
+  edgeGlow: scrub("Edge glow", 0.4, { min: 0, max: 1, step: 0.05, group: "Energy" }),
+  charge: scrub("Cursor charge", 0.6, { min: 0, max: 1, step: 0.05, group: "Cursor" }),
+  chargeRadius: scrub("Cursor reach", 140, {
     min: 40,
     max: 600,
     step: 10,
     decimals: 0,
     group: "Cursor",
+    advanced: true,
   }),
-  rippleIntensity: scrub("Shockwave", 0.1, { min: 0, max: 8, step: 0.1, group: "Click" }),
-  rippleSpeed: scrub("Wave speed", 0.5, { min: 0.1, max: 4, step: 0.05, group: "Click" }),
-  refraction: scrub("Page bend", 30, {
+  ripple: scrub("Shockwave", 0.6, { min: 0, max: 1, step: 0.05, group: "Click" }),
+  rippleSpeed: scrub("Wave speed", 1, { min: 0.2, max: 3, step: 0.05, group: "Click" }),
+  refraction: scrub("Page bend", 0.5, {
     min: 0,
-    max: 60,
-    step: 1,
-    decimals: 0,
-    group: "Click",
-  }),
-  aberration: scrub("Color fringe", 2.5, { min: 0, max: 8, step: 0.1, group: "Click" }),
-  hideOnHover: toggle("Clear around cursor", false, { group: "Cursor", advanced: true }),
-  gridRevealStrength: scrub("Reveal brightness", 1.5, {
-    min: 0,
-    max: 3,
+    max: 1,
     step: 0.05,
-    group: "Cursor",
-    advanced: true,
+    group: "Click",
+    when: (values) => values.layer === "page",
   }),
-  gridRevealRadius: scrub("Reveal radius", 250, {
-    min: 60,
-    max: 800,
-    step: 10,
-    decimals: 0,
-    group: "Cursor",
-    advanced: true,
-  }),
-  gridFade: scrub("Reveal fade", 0.35, {
-    min: 0.02,
-    max: 1,
-    step: 0.01,
-    group: "Cursor",
-    advanced: true,
-  }),
-  rippleBlend: scrub("Wave softness", 1, {
+  aberration: scrub("Color fringe", 0.3, {
     min: 0,
     max: 1,
-    step: 0.02,
+    step: 0.05,
     group: "Click",
     advanced: true,
+    when: (values) => values.layer === "page",
   }),
-  edgeColor: color("Edge color", "#80ccff", { group: "Energy", advanced: true }),
-  lineWidth: scrub("Line width", 0.03, {
-    min: 0.01,
-    max: 0.2,
-    step: 0.005,
-    group: "Energy",
-    advanced: true,
-  }),
-  flowIntensity: scrub("Energy flow", 0, {
-    min: 0,
-    max: 4,
-    step: 0.05,
-    group: "Energy",
-    advanced: true,
-  }),
-  flowSpeed: scrub("Flow speed", 0.5, {
-    min: 0,
-    max: 4,
-    step: 0.05,
-    group: "Energy",
-    advanced: true,
-  }),
-  flashIntensity: scrub("Cell flicker", 0.1, {
-    min: 0,
-    max: 1,
-    step: 0.02,
-    group: "Energy",
-    advanced: true,
-  }),
-  edgeGlow: scrub("Edge glow", 0.2, {
-    min: 0,
-    max: 4,
-    step: 0.05,
-    group: "Energy",
-    advanced: true,
-  }),
-  bloom: scrub("Bloom", 1, { min: 0, max: 3, step: 0.05, group: "Energy", advanced: true }),
-  haze: scrub("Heat haze", 0.5, { min: 0, max: 2, step: 0.05, group: "Page", advanced: true }),
-  tint: scrub("Page tint", 0.1, { min: 0, max: 1, step: 0.02, group: "Page", advanced: true }),
-  dim: scrub("Page dim", 0, { min: 0, max: 1, step: 0.02, group: "Page", advanced: true }),
-  pageReact: scrub("Page reacts", 0, {
-    min: 0,
-    max: 1,
-    step: 0.02,
-    group: "Page",
-    advanced: true,
-  }),
-  reveal: scrub("Materialize", 1, { min: 0, max: 1, step: 0.01, group: "Page", advanced: true }),
-  grain: scrub("Grain", 0.2, { min: 0, max: 1, step: 0.02, group: "Page", advanced: true }),
+  bloom: scrub("Bloom", 0.5, { min: 0, max: 1, step: 0.05, group: "Energy", advanced: true }),
+  speed: scrub("Speed", 1, { min: 0, max: 3, step: 0.05, group: "Energy", advanced: true }),
+  reveal: scrub("Materialize", 1, { min: 0, max: 1, step: 0.01, group: "Energy", advanced: true }),
 };
 
 const PRESETS = presets(CONTROLS, [
   {
     label: "Shield",
-    values: { gridReveal: "always", gridOpacity: 0.3, flowIntensity: 1.2, edgeGlow: 1 },
+    values: { vignette: 0.45, lattice: 0.6, flow: 0.8, edgeGlow: 0.7, intensity: 0.8 },
   },
   {
     label: "Shockwave",
-    values: { rippleIntensity: 2.5, refraction: 50, rippleSpeed: 0.8 },
+    values: { ripple: 1, refraction: 1, rippleSpeed: 0.7, aberration: 0.6 },
   },
   {
     label: "Red alert",
-    values: { color: "#ff4433", edgeColor: "#ffa08a", gridReveal: "both", rippleIntensity: 1.2 },
+    values: { color: "#ff4433", flicker: 0.9, flow: 0.8, edgeGlow: 0.8, rippleSpeed: 1.4 },
+  },
+  {
+    label: "Quiet",
+    values: { intensity: 0.5, lattice: 0.25, flow: 0.25, flicker: 0.15, edgeGlow: 0.2 },
   },
 ]);
 
@@ -168,16 +106,22 @@ export function ForceFieldDemo({ children }: DemoProps) {
     <DocsScene slug="force-field" photo={3} />,
   );
 
-  const { color: fieldColor, edgeColor, ...values } = controls.values;
-  const props = {
-    ...values,
-    color: hexToRgb(fieldColor),
-    edgeColor: hexToRgb(edgeColor),
-  };
+  const { color: fieldColor, ...values } = controls.values;
+  const props = { ...values, color: hexToRgb(fieldColor) };
+  const behind = values.layer === "background";
 
   return (
     <>
-      <ForceField {...props} {...surface.props} />
+      <ForceField
+        {...props}
+        {...surface.props}
+        className={[
+          surface.props.className,
+          behind ? "[&_[data-page-demo]]:bg-transparent" : "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      />
       <StageHint
         gesture="click"
         label="Click to send a shockwave"

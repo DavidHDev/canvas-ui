@@ -179,7 +179,7 @@ export const PLAYGROUND_DEMOS: PlaygroundDemo[] = [
   {
     slug: "force-field",
     name: "Force Field",
-    description: "An energy shield where clicks detonate shockwaves.",
+    description: "An energy shield framing the page, with click shockwaves.",
     kind: "wrap",
     Component: load(() =>
       import("@/demos/force-field-demo").then((m) => m.ForceFieldDemo),
@@ -314,6 +314,17 @@ export const PLAYGROUND_DEMOS: PlaygroundDemo[] = [
     kind: "wrap",
     Component: load(() =>
       import("@/demos/particle-scroll-demo").then((m) => m.ParticleScrollDemo),
+    ),
+  },
+  {
+    slug: "particle-select",
+    name: "Particle Select",
+    description: "A select whose menu assembles from pixels.",
+    kind: "custom",
+    Component: load(() =>
+      import("@/components/playground/entries/particle-select-entry").then(
+        (m) => m.ParticleSelectEntry,
+      ),
     ),
   },
   {

@@ -44,6 +44,7 @@ const ROUTES: { path: string; priority: number }[] = [
   { path: "/docs/components/particle-object", priority: 0.8 },
   { path: "/docs/components/particle-reveal", priority: 0.8 },
   { path: "/docs/components/particle-scroll", priority: 0.8 },
+  { path: "/docs/components/particle-select", priority: 0.8 },
   { path: "/docs/components/peel", priority: 0.8 },
   { path: "/docs/components/retro-dither", priority: 0.8 },
   { path: "/docs/components/ripple", priority: 0.8 },

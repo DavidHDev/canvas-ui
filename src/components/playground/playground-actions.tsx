@@ -220,7 +220,7 @@ export function PlaygroundActions({
   const configuredJsx = () => {
     const snippet = getDemoSnippet();
     if (!snippet) return null;
-    return buildConfiguredJsx(snippet.component, snippet.props);
+    return buildConfiguredJsx(snippet.component, snippet.props, snippet.selfClosing);
   };
 
   const buildCode = () => {

@@ -6,15 +6,14 @@ import type { ComponentChildren, JSX } from "preact";
 import {
   createGlitch,
   supportsHtmlInCanvas,
+  type GlitchColor,
+  type GlitchFit,
   type GlitchInstance,
+  type GlitchMedia,
   type GlitchOptions,
+  type GlitchPreset,
+  type GlitchTrigger,
 } from "./GlitchVanilla";
-
-export interface GlitchProps extends GlitchOptions {
-  children: ComponentChildren;
-  className?: string;
-  style?: JSX.CSSProperties;
-}
 
 function useSyncExternalStore<T>(
   subscribe: (onStoreChange: () => void) => () => void,
@@ -28,10 +27,30 @@ function useSyncExternalStore<T>(
   return value;
 }
 
+export interface GlitchProps extends GlitchOptions {
+  children?: ComponentChildren;
+  fixed?: boolean;
+  className?: string;
+  style?: JSX.CSSProperties;
+}
+
 const emptySubscribe = () => () => {};
 
-export function Glitch({ children, className, style, ...options }: GlitchProps) {
-  const sourceRef = useRef<HTMLCanvasElement>(null);
+const fill = {
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+} as const;
+
+export function Glitch({
+  children,
+  fixed = false,
+  className,
+  style,
+  ...options
+}: GlitchProps) {
+  const sourceRef = useRef<HTMLCanvasElement | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const outputRef = useRef<HTMLCanvasElement>(null);
   const instanceRef = useRef<GlitchInstance | null>(null);
@@ -42,20 +61,15 @@ export function Glitch({ children, className, style, ...options }: GlitchProps) 
     emptySubscribe,
     supportsHtmlInCanvas,
   );
-  const native = supported && !failed;
-
-  const sourceRefCallback = useCallback((el: HTMLCanvasElement | null) => {
-    sourceRef.current = el;
-    if (el) el.setAttribute("layoutsubtree", "true");
-  }, []);
+  const hasContent = children !== undefined && children !== null;
+  const behind = Boolean(options.src || options.media);
+  const native = supported && !failed && hasContent && !behind;
 
   useEffect(() => {
-    const source = sourceRef.current;
-    const content = contentRef.current;
     const output = outputRef.current;
-    if (!source || !content || !output) return;
+    if (!output) return;
     instanceRef.current = createGlitch(
-      { source, content, output },
+      { source: sourceRef.current, content: contentRef.current, output },
       initialOptions,
     );
     if (native && !instanceRef.current) setFailed(true);
@@ -69,58 +83,69 @@ export function Glitch({ children, className, style, ...options }: GlitchProps) 
     instanceRef.current?.setOptions(options);
   });
 
+  const sourceRefCallback = useCallback((el: HTMLCanvasElement | null) => {
+    sourceRef.current = el;
+    if (el) el.setAttribute("layoutsubtree", "true");
+  }, []);
+
+  const content = hasContent ? (
+    <div
+      ref={contentRef}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        overflow: "auto",
+      }}
+    >
+      {children}
+    </div>
+  ) : null;
+
   return (
-    <div className={className} style={{ position: "relative", ...style }}>
-      <canvas
-        ref={sourceRefCallback}
-        style={
-          native
-            ? { position: "absolute", inset: 0, width: "100%", height: "100%" }
-            : { display: "none" }
-        }
-      >
-        {native ? (
-          <div
-            ref={contentRef}
-            style={{
-              position: "relative",
-              width: "100%",
-              height: "100%",
-              overflow: "auto",
-            }}
-          >
-            {children}
-          </div>
-        ) : null}
-      </canvas>
-      {!native ? (
-        <div
-          ref={contentRef}
-          style={{
-            position: "relative",
-            width: "100%",
-            height: "100%",
-            overflow: "auto",
-          }}
-        >
-          {children}
-        </div>
-      ) : null}
+    <div
+      className={className}
+      style={
+        fixed
+          ? {
+              position: "fixed",
+              inset: 0,
+              zIndex: behind ? -1 : 50,
+              pointerEvents: hasContent ? undefined : "none",
+              isolation: "isolate",
+              ...style,
+            }
+          : { position: "relative", isolation: "isolate", ...style }
+      }
+    >
+      {native ? (
+        <canvas ref={sourceRefCallback} style={fill}>
+          {content}
+        </canvas>
+      ) : (
+        content
+      )}
       <canvas
         ref={outputRef}
         aria-hidden
         style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
+          ...fill,
           pointerEvents: "none",
+          zIndex: behind && hasContent ? -1 : undefined,
         }}
       />
     </div>
   );
 }
 
-export type { GlitchInstance, GlitchOptions };
+export type {
+  GlitchColor,
+  GlitchFit,
+  GlitchInstance,
+  GlitchMedia,
+  GlitchOptions,
+  GlitchPreset,
+  GlitchTrigger,
+};
 
 export default Glitch;
