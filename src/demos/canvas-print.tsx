@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { useTheme } from "next-themes";
 
 import { Canvas } from "@/components/docs/live/Canvas";
+import { useDemoPhotoOffset } from "@/hooks/use-demo-photo";
 import { photoUrl } from "@/lib/demo-photo";
 
 export function CanvasPrint() {
@@ -11,15 +12,18 @@ export function CanvasPrint() {
   const tone = resolvedTheme === "dark" ? "dark" : "light";
   const frameRef = useRef<HTMLElement>(null);
   const [nested, setNested] = useState(false);
+  const offset = useDemoPhotoOffset();
 
   useLayoutEffect(() => {
     setNested(Boolean(frameRef.current?.closest("canvas[layoutsubtree]")));
   }, []);
 
-  const src = photoUrl(1, tone, 1600);
+  const src = offset === null ? null : photoUrl(1 + offset, tone, 1600);
   return (
     <figure ref={frameRef} className="frame mt-8">
-      {nested ? (
+      {src === null ? (
+        <div aria-hidden className="aspect-[16/9] w-full rounded-control bg-muted" />
+      ) : nested ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}

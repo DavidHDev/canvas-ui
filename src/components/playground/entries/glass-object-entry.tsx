@@ -11,6 +11,7 @@ import {
   type EntryStatus,
 } from "@/components/playground/entries/shared";
 import { MockSite } from "@/components/playground/mock-site";
+import { useDemoPhotoOffset } from "@/hooks/use-demo-photo";
 import { photoUrl } from "@/lib/demo-photo";
 import { useDemoControls } from "@/hooks/use-demo-controls";
 import { GlassObject } from "@/components/docs/live/GlassObject";
@@ -27,12 +28,14 @@ export function GlassObjectEntry() {
   const { resolvedTheme } = useTheme();
   const controls = useDemoControls(CONTROLS);
   const [status, setStatus] = useState<EntryStatus>("loading");
+  const offset = useDemoPhotoOffset();
   const values = omit(controls.values, ["src", "background"]);
   const props = {
     src: MARK,
     ...values,
     background: resolvedTheme === "dark" ? "#0a0a0a" : "#ffffff",
-    backgroundImage: photoUrl(0, resolvedTheme === "light" ? "light" : "dark"),
+    backgroundImage:
+      offset === null ? "" : photoUrl(offset, resolvedTheme === "light" ? "light" : "dark"),
   };
 
   return (

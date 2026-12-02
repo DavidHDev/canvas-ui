@@ -23,6 +23,7 @@ import {
   useModelSource,
   useThemeBackground,
 } from "@/demos/object-kit";
+import { useDemoPhotoOffset } from "@/hooks/use-demo-photo";
 import { PHOTOS, photoUrl } from "@/lib/demo-photo";
 
 const DEFAULT_MODEL = LOGO_SVG;
@@ -97,7 +98,9 @@ function usePhotoCycle(enabled: boolean) {
     };
   }, [enabled, reduceMotion]);
   const { resolvedTheme } = useTheme();
-  return photoUrl(index, resolvedTheme === "light" ? "light" : "dark");
+  const offset = useDemoPhotoOffset();
+  if (offset === null) return "";
+  return photoUrl(index + offset, resolvedTheme === "light" ? "light" : "dark");
 }
 
 export function GlassObjectDemo() {

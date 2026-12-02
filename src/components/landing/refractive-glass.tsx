@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import { PaintingImage, type HeroPaintingEntry } from "@/components/landing/hero-painting";
+import { PaintingImage } from "@/components/landing/hero-painting";
+import type { Painting } from "@/lib/paintings";
 
 const RADIUS = 28;
 const MARGIN = 72;
@@ -81,7 +82,7 @@ export function RefractiveGlass({
   style,
   children,
 }: {
-  painting: HeroPaintingEntry | null;
+  painting: Painting | null;
   className?: string;
   style?: CSSProperties;
   children: ReactNode;

@@ -4,12 +4,13 @@ import { Check, Copy } from "@/components/icons";
 import { useState } from "react";
 
 import { COMPONENTS, SUPPORT_META } from "@/data/components";
+import { useDemoPhotoOffset } from "@/hooks/use-demo-photo";
 import { photoSrcSet, photoUrl } from "@/lib/demo-photo";
 import { cn } from "@/lib/utils";
 
 export { PHOTOS, photoUrl, type PhotoTone } from "@/lib/demo-photo";
 
-function ThemedPhoto({
+function PaintingPhoto({
   index,
   sizes,
   className,
@@ -18,22 +19,20 @@ function ThemedPhoto({
   sizes?: string;
   className?: string;
 }) {
+  const offset = useDemoPhotoOffset();
+  if (offset === null) return <div aria-hidden className={cn(className, "bg-muted")} />;
+  const photo = index + offset;
   return (
-    <>
-      {(["light", "dark"] as const).map((tone) => (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          key={tone}
-          src={photoUrl(index, tone)}
-          srcSet={sizes ? photoSrcSet(index, tone) : undefined}
-          sizes={sizes}
-          alt=""
-          crossOrigin="anonymous"
-          draggable={false}
-          className={cn(className, tone === "light" ? "dark:hidden" : "hidden dark:block")}
-        />
-      ))}
-    </>
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={photoUrl(photo)}
+      srcSet={sizes ? photoSrcSet(photo) : undefined}
+      sizes={sizes}
+      alt=""
+      crossOrigin="anonymous"
+      draggable={false}
+      className={className}
+    />
   );
 }
 
@@ -92,7 +91,7 @@ function InstallCommand({ slug, className }: { slug: string; className?: string 
 function Photo({ index, className }: { index: number; className?: string }) {
   return (
     <figure className={cn("frame overflow-hidden", className)}>
-      <ThemedPhoto index={index} className="h-full w-full rounded-control object-cover" />
+      <PaintingPhoto index={index} className="h-full w-full rounded-control object-cover" />
     </figure>
   );
 }
@@ -143,7 +142,7 @@ export function PhotoScene({ photo: index = 0, className }: DocsSceneProps) {
         className,
       )}
     >
-      <ThemedPhoto
+      <PaintingPhoto
         index={index}
         sizes="100vw"
         className="absolute inset-0 h-full w-full object-cover"
@@ -155,7 +154,7 @@ export function PhotoScene({ photo: index = 0, className }: DocsSceneProps) {
 export function PageDemoPhoto({ photo: index = 0 }: { photo?: number }) {
   return (
     <figure className="frame mt-8 overflow-hidden">
-      <ThemedPhoto
+      <PaintingPhoto
         index={index}
         sizes="(min-width: 1024px) 56rem, 100vw"
         className="aspect-[16/9] w-full rounded-control object-cover"

@@ -9,6 +9,7 @@ import {
   Users,
   Zap,
 } from "@/components/icons";
+import { useDemoPhotoOffset } from "@/hooks/use-demo-photo";
 import { photoUrl } from "@/lib/demo-photo";
 
 const img = (id: string, width: number) =>
@@ -65,6 +66,12 @@ function MockImage({
       className={`h-full w-full object-cover ${className}`}
     />
   );
+}
+
+function ShowcasePhoto() {
+  const offset = useDemoPhotoOffset();
+  if (offset === null) return null;
+  return <MockImage src={photoUrl(offset, undefined, 1740)} alt="Showcase" />;
 }
 
 const DASH_NAV = [
@@ -541,12 +548,7 @@ export function MockSite({
             heroBleed ? "" : "overflow-hidden"
           }`}
         >
-          {heroMedia ?? (
-            <>
-              <MockImage src={photoUrl(0, "light", 1740)} alt="Showcase" className="dark:hidden" />
-              <MockImage src={photoUrl(0, "dark", 1740)} alt="Showcase" className="hidden dark:block" />
-            </>
-          )}
+          {heroMedia ?? <ShowcasePhoto />}
         </div>
       </section>
 
