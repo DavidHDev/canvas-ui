@@ -107,7 +107,7 @@ const DEFAULTS: Required<ChromeObjectOptions> = {
   environmentIntensity: 1,
   cursorInfluence: 1,
   depth: 0.12,
-  bevel: 1,
+  bevel: 0.1,
   background: "",
   scale: 3,
   xOffset: 0,

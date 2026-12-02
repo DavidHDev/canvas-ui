@@ -80,9 +80,6 @@ export const PARTICLE_SELECT_PRESETS = presets(PARTICLE_SELECT_CONTROLS, [
   { label: "Terminal", values: { mode: "ascii", palette: "single", color: "#4ade80" } },
 ]);
 
-/* opens the select and picks the next framework while nobody is around:
-   it waits while the pointer is over the preview frame (stage and controls)
-   or focus is inside it, and stops for good once someone clicks or types */
 function useParticleSelectAutoplay(stageRef: React.RefObject<HTMLDivElement | null>) {
   const [touched, setTouched] = useState(false);
   const [hovered, setHovered] = useState(false);
@@ -107,20 +104,20 @@ function useParticleSelectAutoplay(stageRef: React.RefObject<HTMLDivElement | nu
     };
     const focusIn = () => setFocused(true);
     const focusOut = (event: FocusEvent) => {
-      if (!area.contains(event.relatedTarget as Node | null)) setFocused(false);
+      if (!root.contains(event.relatedTarget as Node | null)) setFocused(false);
     };
     setHovered(area.matches(":hover"));
     area.addEventListener("pointerenter", enter);
     area.addEventListener("pointerleave", leave);
-    area.addEventListener("focusin", focusIn);
-    area.addEventListener("focusout", focusOut);
+    root.addEventListener("focusin", focusIn);
+    root.addEventListener("focusout", focusOut);
     root.addEventListener("pointerdown", stop, { capture: true });
     root.addEventListener("keydown", stop, { capture: true });
     return () => {
       area.removeEventListener("pointerenter", enter);
       area.removeEventListener("pointerleave", leave);
-      area.removeEventListener("focusin", focusIn);
-      area.removeEventListener("focusout", focusOut);
+      root.removeEventListener("focusin", focusIn);
+      root.removeEventListener("focusout", focusOut);
       root.removeEventListener("pointerdown", stop, { capture: true });
       root.removeEventListener("keydown", stop, { capture: true });
     };

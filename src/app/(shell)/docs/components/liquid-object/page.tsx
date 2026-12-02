@@ -133,7 +133,7 @@ const API_REFERENCE: ApiProp[] = [
     description:
       "Edge rounding of extruded 2D assets (0 to 1). Higher values melt the edges into a liquid lip.",
     type: "number",
-    defaultValue: "0.5",
+    defaultValue: "0.1",
   },
   {
     name: "highlight",

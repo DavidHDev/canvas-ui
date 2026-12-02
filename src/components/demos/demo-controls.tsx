@@ -399,15 +399,15 @@ function GroupGrid({
   return (
     <div
       className={cn(
-        "grid grid-cols-1 gap-x-3 gap-y-4 @md:grid-cols-2",
-        groups.length >= 3 && "@2xl:grid-cols-3",
+        "columns-1 gap-x-3 @md:columns-2",
+        groups.length >= 3 && "@2xl:columns-3",
       )}
     >
       {groups.map((group) => (
         <section
           key={group.name}
           aria-label={group.name || undefined}
-          className="flex min-w-0 flex-col gap-1.5"
+          className="mb-4 flex min-w-0 break-inside-avoid flex-col gap-1.5 last:mb-0"
         >
           {group.name ? <GroupTitle>{group.name}</GroupTitle> : null}
           {group.keys.map((key) => (
@@ -499,51 +499,32 @@ function PresetPicker<S extends ControlSchema>({
 
 type SchemaValuesOf<S extends ControlSchema> = DemoPreset<S>["values"];
 
-function Advanced({
+function AdvancedToggle({
   count,
-  children,
+  open,
+  onToggle,
 }: {
   count: number;
-  children: ReactNode;
+  open: boolean;
+  onToggle: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-
   return (
-    <div className="flex flex-col">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen((prev) => !prev)}
-          className="pressable -mx-1 flex h-7 cursor-pointer items-center gap-1.5 self-start rounded-control px-2 text-[12px] font-medium text-muted-foreground transition-colors duration-150 ease-out hover:bg-[var(--surface-hover)] hover:text-foreground"
-        >
-          <ChevronRight
-            aria-hidden
-            className={cn(
-              "size-3.5 transition-transform duration-200 ease-out motion-reduce:transition-none",
-              open && "rotate-90",
-            )}
-          />
-          Advanced
-          <span className="text-muted-foreground/70 tabular-nums">{count}</span>
-        </button>
-      </div>
-      <div
-        className="grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none"
-        style={{ gridTemplateRows: open ? "1fr" : "0fr" }}
-      >
-        <div className="-m-1 min-h-0 overflow-hidden p-1" inert={!open}>
-          <div
-            className={cn(
-              "pt-2 transition-opacity duration-200 ease-out motion-reduce:transition-none",
-              open ? "opacity-100" : "opacity-0",
-            )}
-          >
-            {children}
-          </div>
-        </div>
-      </div>
-    </div>
+    <button
+      type="button"
+      aria-expanded={open}
+      onClick={onToggle}
+      className="pressable -mx-1 flex h-7 cursor-pointer items-center gap-1.5 self-start rounded-control px-2 text-[12px] font-medium text-muted-foreground transition-colors duration-150 ease-out hover:bg-[var(--surface-hover)] hover:text-foreground"
+    >
+      <ChevronRight
+        aria-hidden
+        className={cn(
+          "size-3.5 transition-transform duration-200 ease-out motion-reduce:transition-none",
+          open && "rotate-90",
+        )}
+      />
+      Advanced
+      <span className="text-muted-foreground/70 tabular-nums">{count}</span>
+    </button>
   );
 }
 
@@ -557,6 +538,7 @@ function ControlsBody<S extends ControlSchema>({
   const set = controls.setValue as (key: string, value: ControlValue) => void;
   const values = controls.values as Record<string, ControlValue>;
   const schema = controls.schema as ControlSchema;
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const visible = Object.keys(schema).filter((key) => {
     const def = schema[key];
@@ -569,18 +551,27 @@ function ControlsBody<S extends ControlSchema>({
     }
     return true;
   });
-  const primary = groupKeys(
-    schema,
-    visible.filter((key) => !schema[key].advanced),
-  );
   const advancedKeys = visible.filter((key) => schema[key].advanced);
-  const advanced = groupKeys(schema, advancedKeys);
+  const order = groupKeys(schema, visible).map((group) => group.name);
+  const groups = groupKeys(
+    schema,
+    visible.filter((key) => showAdvanced || !schema[key].advanced),
+  ).sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
 
   const renderRow = (key: string) => {
     const override = rows?.[key as keyof S & string];
-    if (override !== undefined) return override;
-    return (
-      <ControlRow name={key} def={schema[key]} value={values[key]} set={set} />
+    const row =
+      override !== undefined ? (
+        override
+      ) : (
+        <ControlRow name={key} def={schema[key]} value={values[key]} set={set} />
+      );
+    return schema[key].advanced ? (
+      <div className="animate-in duration-200 fade-in motion-reduce:animate-none">
+        {row}
+      </div>
+    ) : (
+      row
     );
   };
 
@@ -617,12 +608,14 @@ function ControlsBody<S extends ControlSchema>({
         {actions}
       </div>
 
-      <GroupGrid groups={primary} renderRow={renderRow} />
+      <GroupGrid groups={groups} renderRow={renderRow} />
 
       {advancedKeys.length > 0 ? (
-        <Advanced count={advancedKeys.length}>
-          <GroupGrid groups={advanced} renderRow={renderRow} />
-        </Advanced>
+        <AdvancedToggle
+          count={advancedKeys.length}
+          open={showAdvanced}
+          onToggle={() => setShowAdvanced((prev) => !prev)}
+        />
       ) : null}
     </div>
   );

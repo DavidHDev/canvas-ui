@@ -98,11 +98,6 @@ type ElementImageContext = CanvasRenderingContext2D & {
   drawElementImage?: (element: Element, x: number, y: number) => void;
 };
 
-// The math below runs in the WebGL engine's frame: y measured up from the
-// bottom, so pointer, particle and shader coordinates all agree. WebGPU's
-// @builtin(position) is top-origin, so each pass flips it into that frame
-// (`size.y - position.y`), and `sampleUp` flips the bottom-origin uv back to
-// vgpu's top-origin uv when it reads a texture.
 const COMMON = `
 fn sampleUp(tex: texture_2d<f32>, smp: sampler, uv: vec2f) -> vec4f {
   return textureSampleLevel(tex, smp, vec2f(uv.x, 1.0 - uv.y), 0.0);
@@ -215,10 +210,6 @@ fn hue(t: f32) -> vec3f {
   return vec4f(tone * heat * 0.75, 1.0);
 }`;
 
-// Cursor flow: rg holds the stirred air's velocity, ba how far it has carried
-// the smoke (both in CSS px). Each frame the field is carried along by itself
-// and the rising heat, the cursor adds a vortex pair (the divergence-free flow
-// a finger leaves in liquid), and both relax back to rest.
 const STIR_SHADER = `
 struct StirParams {
   segment: vec4f,
@@ -510,7 +501,6 @@ export function buildBlazeRamp(colors: string[], size = 256): Uint8Array {
   return data;
 }
 
-/** Mirror of the shader's `hotspot`: where the fire below the frame burns hottest. */
 export function blazeHotspot(x: number, t: number, scale: number, seed: number) {
   const u = x / (320 * scale);
   const v =

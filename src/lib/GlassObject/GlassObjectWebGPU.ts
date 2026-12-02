@@ -105,7 +105,7 @@ const DEFAULTS: Required<GlassObjectOptions> = {
   tint: "",
   tintDensity: 2,
   depth: 0.1,
-  bevel: 1,
+  bevel: 0.1,
   highlight: "#066aff",
   environmentIntensity: 1,
   background: "",

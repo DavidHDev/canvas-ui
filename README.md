@@ -171,7 +171,7 @@ These draw your real, interactive HTML into the canvas. The full effect needs HT
 | [**Particle Reveal**](https://canvasui.dev/docs/components/particle-reveal) | Particles merging into crisp UI       | [**Particle Scroll**](https://canvasui.dev/docs/components/particle-scroll) | Sand that reassembles on scroll        |
 | [**Shatter**](https://canvasui.dev/docs/components/shatter)                 | 3D glass shards that lift and refract | [**Grid**](https://canvasui.dev/docs/components/grid)                       | 3D tiles rippling around the cursor    |
 | [**Hex Float**](https://canvasui.dev/docs/components/hex-float)             | Floating hex tiles with cursor lift   | [**ASCII Sweep**](https://canvasui.dev/docs/components/ascii-sweep)         | Glowing ASCII band that swaps panels   |
-| [**Particle Select**](https://canvasui.dev/docs/components/particle-select) | Menu of pixels, dither or ASCII       |                                                                             |                                        |
+| [**Particle Select**](https://canvasui.dev/docs/components/particle-select) | Menu of pixels, dither or ASCII       | [**Heatmap Reveal**](https://canvasui.dev/docs/components/heatmap-reveal)   | Loading heatmap that burns away        |
 
 </details>
 

@@ -68,12 +68,6 @@ const DEFAULTS: Required<ClothOptions> = {
   speed: 1,
 };
 
-/* Simulation. The cloth is a grid of particles joined by springs that hold
-   their length (along the grid, across its diagonals and two apart for
-   bending), integrated with Verlet and relaxed several times per step.
-   Tethers to the pinned edge keep it from sagging, so the page on it never
-   stretches. Folding is never written down: grab one point and the rest
-   follows because the springs will not give. */
 const CELL = 26;
 const MAX_NODES = 1500;
 const STEP = 1 / 120;
@@ -239,9 +233,6 @@ void main () {
   vec3 wovenBroad = normalize(broad + vec3(bump, 0.0));
   face *= 1.0 + detail * 0.04 * cos(thread.x) * cos(thread.y);
 
-  /* Light the folds, not the page: shading is measured against the cloth's
-     broad orientation, so a sheet tipped by the wind keeps its colors and
-     only creases, curls and the back side change. */
   vec3 lightDir = normalize(vec3(-0.42, -0.55, 0.72));
   float fold = diffuseOf(woven, lightDir) / diffuseOf(wovenBroad, lightDir);
   float tilt = diffuseOf(broad, lightDir) / diffuseOf(vec3(0.0, 0.0, 1.0), lightDir);
@@ -342,10 +333,6 @@ const CURSOR_KEYWORDS = new Set(
   "auto default none context-menu help pointer progress wait cell crosshair text vertical-text alias copy move no-drop not-allowed grab grabbing all-scroll col-resize row-resize n-resize e-resize s-resize w-resize ne-resize nw-resize se-resize sw-resize ew-resize ns-resize nesw-resize nwse-resize zoom-in zoom-out".split(" "),
 );
 
-/* Hover follows the drawn page, not the flat layout: every :hover rule is
-   rewritten so that inside the cloth it matches an attribute the engine
-   sets on the element under the pointer, while hover elsewhere is
-   untouched. The same rewrite Bend uses, so they share one pass. */
 function patchHoverRules() {
   if (typeof document === "undefined") return;
   if (document.documentElement.dataset.canvasuiHoverRules !== "") {
@@ -375,12 +362,6 @@ function patchHoverRules() {
     style.textContent = `[${CONTENT_ATTR}][${CURSOR_ATTR}], [${CONTENT_ATTR}][${CURSOR_ATTR}] * { cursor: var(--canvasui-cursor) !important; }`;
     document.head.appendChild(style);
   }
-  /* The cursor is forced on the one element under the real pointer. Its
-     children are pinned to the cursor they had before, so the change stops
-     there instead of restyling everything below it (a whole page under the
-     cloth took ~10ms per change). The rules sit in the first, lowest layer so
-     any page rule still wins, and skip the elements the browser gives their
-     own cursor. */
   if (!document.documentElement.hasAttribute("data-canvasui-cursor-rules")) {
     document.documentElement.setAttribute("data-canvasui-cursor-rules", "");
     const style = document.createElement("style");
@@ -404,7 +385,6 @@ export function supportsHtmlInCanvas(): boolean {
   );
 }
 
-/** Smooth value noise for the wind's gusts. */
 function windNoise(x: number, y: number) {
   return (
     Math.sin(x * 1.7 + Math.sin(y * 1.3) * 1.1) * 0.5 +
@@ -620,7 +600,6 @@ function initializeCloth(
     } catch {}
   };
 
-  /* ── the cloth ── */
   let cols = 0;
   let rows = 0;
   let count = 0;
@@ -919,7 +898,6 @@ function initializeCloth(
     }
   }
 
-  /* ── the hand ── */
   let held = -1;
   let heldMass = 1;
   let holdZ = 0;
@@ -965,9 +943,6 @@ function initializeCloth(
     return best;
   }
 
-  /* Where the hand wants the held point: the pointer, unprojected onto a
-     plane facing the camera at the held point's depth. Past a reach from
-     where that point sits on the flat cloth the pull turns to rubber. */
   function aim(x: number, y: number) {
     if (held < 0) return;
     const f = focal();
@@ -1019,8 +994,6 @@ function initializeCloth(
         dz: pos[m + 2] - pos[k + 2],
       });
     }
-    /* heavy but not fixed: the hand leads, yet the cloth can still hold
-       the point back, so a hard pull never draws it out into a spike */
     if (heldMass > 0) invMass[node] = 0.12;
     aim(x, y);
     return true;
@@ -1034,10 +1007,6 @@ function initializeCloth(
     if (!config.float) recover = 1;
   }
 
-  /* ── self-collision ──
-     Points that are not neighbours on the grid keep a cloth's thickness
-     apart, found through a spatial hash, so a fold lies on top of the
-     cloth instead of passing through it and knotting. */
   let hashMask = 0;
   let hashHead = new Int32Array(0);
   let hashNext = new Int32Array(0);
@@ -1100,13 +1069,6 @@ function initializeCloth(
     }
   }
 
-  /* ── layering ──
-     Points alone leave a hole in every cell that another layer can slip
-     through, and a gust or a pull would push it through. So each point
-     also keeps a thickness clear of the other layers' triangles, on the
-     side it was on before the step. The push runs along the wall's normal,
-     so folds stack instead of sliding apart, and a layer lying on the wall
-     lifts the one on top rather than giving way. */
   let quadHead = new Int32Array(0);
   let quadNext = new Int32Array(0);
   let quadOf = new Int32Array(0);
@@ -1118,7 +1080,6 @@ function initializeCloth(
     return Math.hypot(pos[k] - rest[k], pos[k + 1] - rest[k + 1]);
   }
 
-  /* Keeps point n on its side of triangle abc; false if n is not over it. */
   function press(n: number, a: number, b: number, c: number, thickness: number) {
     const k = n * 3;
     const ka = a * 3;
@@ -1138,7 +1099,6 @@ function initializeCloth(
     const v = (e0x * py - px * e0y) / den;
     const w = 1 - u - v;
     if (u < 0 || v < 0 || w < 0) return false;
-    /* a triangle turned edge-on to the wall is left to the point contact */
     const e0z = pos[kb + 2] - pos[ka + 2];
     const e1z = pos[kc + 2] - pos[ka + 2];
     const cx = e0y * e1z - e0z * e1y;
@@ -1146,7 +1106,6 @@ function initializeCloth(
     if (den * den < 0.09 * (cx * cx + cy * cy + den * den)) return true;
     const gap = pos[k + 2] - (w * pos[ka + 2] + u * pos[kb + 2] + v * pos[kc + 2]);
     const before = prev[k + 2] - (w * prev[ka + 2] + u * prev[kb + 2] + v * prev[kc + 2]);
-    /* layers that meet level: the one that travelled further lies on top */
     const side =
       before > 0.5
         ? 1
@@ -1158,7 +1117,6 @@ function initializeCloth(
     const depth = thickness - side * gap;
     if (depth <= 0) return true;
     const up = side > 0;
-    /* nothing is pushed into the wall */
     const wp = up || pos[k + 2] > 0 ? invMass[n] : 0;
     const wa = !up || pos[ka + 2] > 0 ? invMass[a] : 0;
     const wb = !up || pos[kb + 2] > 0 ? invMass[b] : 0;
@@ -1245,7 +1203,6 @@ function initializeCloth(
         quadSeen[q] = stamp;
         const qi = q % across;
         const qj = (q - qi) / across;
-        /* its own neighbourhood bends freely */
         if (qi >= ni - 3 && qi <= ni + 2 && qj >= nj - 3 && qj <= nj + 2) continue;
         const a = qj * cols + qi;
         if (!press(n, a, a + 1, a + cols, thickness)) {
@@ -1255,7 +1212,6 @@ function initializeCloth(
     }
   }
 
-  /* ── the loop ── */
   let windTime = Math.random() * 100;
   let settledFrames = 0;
 
@@ -1421,15 +1377,12 @@ function initializeCloth(
       }
     }
 
-    /* contact last, so neither the tethers nor the wall undo it */
     collide(thickness);
     layer(thickness);
     for (let n = 0; n < count; n++) {
       if (pos[n * 3 + 2] < 0) pos[n * 3 + 2] = 0;
     }
 
-    /* floating: bends set where they are left, so the cloth keeps its
-       shape instead of springing flat */
     if (floating) {
       for (let c = 0; c < links; c++) {
         if (linkKind[c] !== 1) continue;
@@ -1441,9 +1394,6 @@ function initializeCloth(
     }
   }
 
-  /* The canvas reaches past the cloth by a margin that grows while the
-     cloth is dragged out of its box and shrinks back once it settles, so
-     a fold pulled past the edge is never cut off. */
   let roomyFrames = 0;
   function fitBleed(final = false) {
     const f = focal();
@@ -1791,13 +1741,6 @@ function initializeCloth(
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
-  /* ── the page under the fabric ──
-     The page is laid out flat under the canvas, so once the cloth moves the
-     browser would hit-test a press against where the content sits on the
-     flat sheet, not where it is drawn. Every press, click and selection is
-     traced through the folded mesh instead: the frontmost triangle under the
-     pointer gives the point on the flat page it shows, and the event is
-     carried out there. */
   type Hit = { x: number; y: number; front: boolean };
   let projected = new Float32Array(0);
 
@@ -1873,8 +1816,6 @@ function initializeCloth(
     return range ? { node: range.startContainer, offset: range.startOffset } : null;
   }
 
-  /* Text keeps its selection: a press that lands on a glyph of selectable
-     text selects, and only fabric around it grabs. */
   function overText(clientX: number, clientY: number) {
     const caret = caretAt(clientX, clientY);
     if (!caret || caret.node.nodeType !== Node.TEXT_NODE || !content.contains(caret.node)) {
@@ -1934,8 +1875,6 @@ function initializeCloth(
     selecting = true;
   }
 
-  /* Only events aimed at the cloth or at the page behind it are traced;
-     anything drawn above it (a popup, a toolbar) keeps its own events. */
   function ours(target: EventTarget | null) {
     return target instanceof Node && (wrapper.contains(target) || target.contains(wrapper));
   }
@@ -1946,8 +1885,6 @@ function initializeCloth(
   let hoverTarget: Element | null = null;
   const hoverAt = { x: 0, y: 0, target: null as EventTarget | null, on: false };
 
-  /* This runs every frame while the pointer rests on moving fabric, so it
-     only touches the DOM when the answer changes. */
   function setHover(target: Element | null) {
     if (target === hoverTarget) return;
     hoverTarget = target;
@@ -1973,9 +1910,6 @@ function initializeCloth(
     forced = null;
   }
 
-  /* The browser shows the cursor of the element under the real pointer,
-     which lies flat under the canvas, so the drawn element's cursor is
-     forced onto that one element. */
   function force(at: Element | null, cursor: string) {
     if (forced && (!cursor || forced.el !== at)) unforce();
     if (!cursor || !at || !("style" in at)) return;
@@ -1997,8 +1931,6 @@ function initializeCloth(
     }
   }
 
-  /* The forced element reports the cursor it had before; everything else
-     still computes its own, since the forced value stops at its children. */
   function cursorOf(el: Element) {
     return forced && forced.el === el ? forced.native : getComputedStyle(el).cursor;
   }

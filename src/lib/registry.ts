@@ -125,7 +125,12 @@ const COMPONENTS: Record<string, ComponentDef> = {
   "particle-select": {
     base: "ParticleSelect",
     description:
-      "A select whose menu assembles out of pixel particles, a 1-bit dither or ASCII characters as it opens, then dissolves in the picked option's color and pours back into the trigger. Keyboard and screen reader friendly, themed with CSS variables. Works in every browser; with html-in-canvas the particles come from the live menu. No dependencies.",
+      "A select whose menu assembles out of pixel particles, an 8×8 Bayer dither or ASCII characters as it opens, then dissolves in the picked option's color and pours back into the trigger. Keyboard and screen reader friendly, themed with CSS variables. Works in every browser; with html-in-canvas the particles come from the live menu. No dependencies.",
+  },
+  "heatmap-reveal": {
+    base: "HeatmapReveal",
+    description:
+      "A loading state that draws your layout as a live heatmap: text, images and cards glow hot while data loads, then the heat burns away from the hottest spots to reveal the content. Works in every browser; with html-in-canvas the content surfaces through thermal colors and heat shimmer. No dependencies.",
   },
   peel: {
     base: "Peel",

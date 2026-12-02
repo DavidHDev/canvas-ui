@@ -205,10 +205,6 @@ void main () {
   outColor = vec4(tone * heat * 0.75 * uGain, 1.0);
 }`;
 
-// Cursor flow: rg holds the stirred air's velocity, ba how far it has carried
-// the smoke (both in CSS px). Each frame the field is carried along by itself
-// and the rising heat, the cursor adds a vortex pair (the divergence-free flow
-// a finger leaves in liquid), and both relax back to rest.
 const STIR_FRAG = `#version 300 es
 precision highp float;
 out vec4 outColor;
@@ -462,7 +458,6 @@ export function buildBlazeRamp(colors: string[], size = 256): Uint8Array {
   return data;
 }
 
-/** Mirror of the shader's `hotspot`: where the fire below the frame burns hottest. */
 export function blazeHotspot(x: number, t: number, scale: number, seed: number) {
   const u = x / (320 * scale);
   const v =

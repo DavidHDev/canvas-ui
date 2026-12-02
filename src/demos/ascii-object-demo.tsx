@@ -13,15 +13,16 @@ import { StageHint } from "@/components/demos/demo-stage";
 import { useDemoControls } from "@/hooks/use-demo-controls";
 import { AsciiObject } from "@/components/docs/live/AsciiObject";
 import {
-  DUCK_MODEL,
+  LOGO_SVG,
   ModelStatus,
   backgroundControl,
   stagingControls,
   useModelSource,
   useThemeBackground,
+  useThemedModel,
 } from "@/demos/object-kit";
 
-const DEFAULT_MODEL = DUCK_MODEL;
+const DEFAULT_MODEL = LOGO_SVG;
 
 export const CHARSETS: Record<string, string | undefined> = {
   full: undefined,
@@ -133,6 +134,7 @@ export function AsciiObjectDemo() {
     setSrc: (next) => setValue("src", next),
     defaultSrc: DEFAULT_MODEL,
   });
+  const modelSrc = useThemedModel(src);
 
   const props = { src, ...values, ...(charset ? { charset } : {}) };
 
@@ -140,6 +142,7 @@ export function AsciiObjectDemo() {
     <>
       <AsciiObject
         {...props}
+        src={modelSrc}
         background={background ?? ""}
         onLoad={model.onLoad}
         onError={model.onError}

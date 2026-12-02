@@ -9,13 +9,17 @@ import { SegmentedRow, TRACK_BUTTON } from "@/components/demos/segmented-row";
 
 export const MODELS = [
   { id: "bolt", label: "Bolt", src: "/assets/models/bolt.glb" },
-  { id: "duck", label: "Duck", src: "/assets/models/duck.glb" },
   { id: "logo", label: "Logo", src: "/logo-icon.svg" },
 ] as const;
 
 export const BOLT_MODEL = MODELS[0].src;
-export const DUCK_MODEL = MODELS[1].src;
-export const LOGO_SVG = MODELS[2].src;
+export const LOGO_SVG = MODELS[1].src;
+const LOGO_SVG_BLACK = "/logo-icon-black.svg";
+
+export function useThemedModel(src: string) {
+  const { resolvedTheme } = useTheme();
+  return src === LOGO_SVG && resolvedTheme !== "dark" ? LOGO_SVG_BLACK : src;
+}
 
 const ACCEPT =
   ".glb,.gltf,.svg,.png,.jpg,.jpeg,.webp,.gif,model/gltf-binary,model/gltf+json,image/svg+xml,image/png,image/jpeg,image/webp,image/gif";

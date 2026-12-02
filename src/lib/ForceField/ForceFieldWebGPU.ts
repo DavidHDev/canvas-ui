@@ -119,10 +119,6 @@ type ElementImageContext = CanvasRenderingContext2D & {
   drawElementImage?: (element: Element, x: number, y: number) => void;
 };
 
-// The field math runs in the WebGL engine's frame: y measured up from the
-// bottom, so pointer, trail, hit and shader coordinates all agree. WebGPU's
-// @builtin(position) is top-origin, so the field pass flips it into that frame
-// (`resolution.y - position.y`). Texture reads use vgpu's top-origin uv as is.
 const FIELD_SHADER = `
 struct FieldParams {
   trail: array<vec4f, 16>,
@@ -220,8 +216,6 @@ fn hash21(pIn: vec2f) -> f32 {
   return fract(p.x * p.y);
 }
 
-// each cell returns (distance metric, metric at the edge, cell center) in
-// lattice units, so whole cells can light up together
 fn hexCell(p: vec2f) -> vec4f {
   let s = vec2f(1.0, 1.7320508);
   let hC = floor(vec4f(p, p - vec2f(0.5, 1.0)) / s.xyxy) + 0.5;
@@ -263,7 +257,6 @@ fn cellInfo(p: vec2f) -> vec4f {
   return squareCell(p);
 }
 
-// rounded-rectangle radius: 0 in the middle, 1 at the edges
 fn rimRadius(px: vec2f) -> f32 {
   var q = abs(px / params.resolution * 2.0 - 1.0);
   q = q * q;
@@ -307,7 +300,6 @@ fn vignetteMask(r: f32) -> f32 {
 
   let front = fract(t / 6.5) * 1.5 - 0.15;
   let pulseD = (rimCell + breathe * 0.5 - front) / 0.045;
-  // GLSL smoothstep(1.2, 0.85, front), written with ordered edges
   let pulse = exp(-pulseD * pulseD) * (1.0 - smoothstep(0.85, 1.2, front)) * params.flow;
 
   let slotT = t / 0.9 + key * 13.0;
@@ -316,8 +308,6 @@ fn vignetteMask(r: f32) -> f32 {
   let fire = step(1.0 - 0.07 * params.flicker, hash21(vec2f(key * 91.7, slot)));
   let flick = fire * smoothstep(0.0, 0.05, local) * exp(-local * 4.0);
 
-  // lines and fills add up separately: dark pages glow with both, light
-  // pages ink mostly the lines so the cells stay clean
   let lineE = params.lattice * mCell * 0.55 + flowE * 1.3 + pulse * 1.0 + flick * 1.6;
   let fillE = flowE * 0.16 + pulse * 0.06 + flick * 0.35;
   var lines = mCell * (core + halo * 0.2) * lineE;
@@ -386,8 +376,6 @@ fn vignetteMask(r: f32) -> f32 {
   let gain = params.intensity * revealMask;
   let e = (lines + fills) * gain;
 
-  // top-origin uv, so the GL engine's 1.0 - vUv.y flip is dropped; the push
-  // offset still lives in the bottom-origin frame, hence the y sign flip
   let uv = position.xy / res;
   var content = vec4f(0.0);
   if (params.hasContent > 0.5) {
@@ -439,9 +427,6 @@ struct BrightParams {
   return vec4f(c.rgb * gate, 1.0);
 }`;
 
-// The blur passes read their texel size from the source texture instead of a
-// uniform: one effect encodes all four levels inside a single frame, and
-// set() writes uniforms immediately, so every level would see the last value.
 const KAWASE_DOWN_SHADER = `
 @group(0) @binding(0) var uScene: texture_2d<f32>;
 @group(0) @binding(1) var uSampler: sampler;
@@ -610,8 +595,6 @@ function initializeForceField(
   const clamp = (value: number, min: number, max: number) =>
     Math.min(Math.max(value, min), max);
 
-  /* page luminance, 0 dark to 1 light: the field glows on dark pages and
-     inks on light ones */
   let pageLight = 0;
   const probe = document.createElement("canvas");
   probe.width = probe.height = 1;
@@ -650,8 +633,6 @@ function initializeForceField(
   let lastTrailY = -9999;
   let lastTrailTime = -999;
 
-  /* array<vec4f, N> uniforms take an array of 4-element arrays; these are
-     refilled from the flat buffers above on every render */
   const trailUniform = Array.from({ length: TRAIL }, () => [0, 0, -999, 0]);
   const hitUniform = Array.from({ length: MAX_HITS }, () => [0, 0, -999, 0]);
 
@@ -715,8 +696,6 @@ function initializeForceField(
     return htmlInCanvas && config.layer === "page";
   }
 
-  /* outside page mode the capture stays on the source canvas, so switching
-     layer on a live instance never blanks the content */
   function uploadContent() {
     if (!htmlInCanvas || !contentDirty || !gpu || !fieldFx) return;
     contentDirty = false;
@@ -1072,8 +1051,6 @@ function initializeForceField(
     start();
   }
 
-  /* with content, events come from it (so panels laid over the field don't
-     trigger it); without, the field listens to the window */
   const pointerTarget: EventTarget = content ?? window;
   const leaveTarget: EventTarget = content ?? document.documentElement;
   pointerTarget.addEventListener("pointerdown", onPointerDown as EventListener);

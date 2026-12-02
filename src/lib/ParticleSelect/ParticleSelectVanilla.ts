@@ -34,7 +34,7 @@ export interface ParticleSelectOptions {
   disabled?: boolean;
   /** Particle color for items without their own, as any CSS color. Defaults to the text color. */
   color?: string;
-  /** How the particles are drawn: square pixels, a 1-bit ordered dither, or ASCII characters. */
+  /** How the particles are drawn: square pixels, an 8x8 Bayer dither, or ASCII characters. */
   mode?: ParticleSelectMode;
   /** Particle size in CSS pixels. ASCII characters take two. */
   particleSize?: number;
@@ -42,7 +42,7 @@ export interface ParticleSelectOptions {
   spread?: number;
   /** Swirl in the cloud while particles fly (0 to 1). */
   turbulence?: number;
-  /** Light and dark variation between particles (0 to 1). */
+  /** Light and dark variation between particles (0 to 1). In dither mode it shades broad patches of the sheet. */
   shade?: number;
   /** Animation speed multiplier. */
   speed?: number;
@@ -106,24 +106,15 @@ type ElementImageContext = CanvasRenderingContext2D & {
 
 type RGB = [number, number, number];
 
-/* room around the menu for its shadow, in CSS pixels */
 const PAD = 40;
-/* floats per particle in the instance buffer */
 const STRIDE = 12;
-/* seconds a landed cell takes to sharpen into the real menu */
 const LAND = 0.12;
 const MAX_CELLS = 16000;
 const MAX_TEXT = 6000;
 const CHECK_PATH = "M3.5 8.5 6.5 11.5 12.5 4.5";
 const CHEVRON_PATH = "M4 6 8 10 12 6";
 const STYLE_ID = "cui-particle-select-style";
-/* ASCII mode's characters, light to dense */
 const GLYPHS = ".:-=+*#%@";
-/* dither mode: splat radius in cells, and the ink a particle adds at its
-   center. Wide splats keep the field smooth enough for the Bayer levels to
-   read as patterns. The field is stored at half scale and eased toward solid
-   (1 - e^-2.4x) when drawn, so a flat sheet comes out about half ink and
-   only heavy folds fill in */
 const DITHER_SPLAT = 2.5;
 const DITHER_INK = 0.04;
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -156,8 +147,6 @@ const CSS = `.cui-ps{--cui-ps-bg:#fff;--cui-ps-fg:#171717;--cui-ps-muted:#737373
 .cui-ps-option[aria-selected=true] .cui-ps-check{opacity:1}
 .cui-ps-canvas{position:absolute;z-index:60;display:block;pointer-events:none}`;
 
-/* ---------- shaders (WebGL2) ---------- */
-
 const PANEL_VS = `#version 300 es
 layout(location = 0) in vec2 aPos;
 uniform vec2 uRes;
@@ -170,8 +159,6 @@ void main() {
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
 }`;
 
-/* threshold of one dot in the 8x8 Bayer matrix, built by interleaving the
-   bits of x ^ y and y instead of a 64-entry table */
 const BAYER8_GLSL = `
 float bayer8(vec2 p) {
   ivec2 q = ivec2(mod(p, 8.0));
@@ -180,9 +167,6 @@ float bayer8(vec2 p) {
   return (float(v) + 0.5) / 64.0;
 }`;
 
-/* the real menu, shown cell by cell as particles land on it. In dither mode
-   the landed share is blended between cell centers and comes through the
-   dots the ink leaves free (1 - threshold), so the two never leave holes */
 const PANEL_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -244,8 +228,6 @@ out float vOcclude;
 out vec2 vUv;
 flat out float vStyle;
 void main() {
-  /* in dither mode the cloud is drawn through the density field: only the
-     text dots come through here */
   float size = uMode == 1 && aC.w > -0.5 ? 0.0 : aA.z;
   vec2 p = aA.xy + aCorner * size;
   vec3 color = aB.rgb;
@@ -268,9 +250,6 @@ void main() {
   gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
 }`;
 
-/* cloud particles pass behind the trigger, text particles sit on it. Mode 0
-   draws squares and 2 an ASCII glyph per particle; style -1 is a plain text
-   dot, the only kind this pass draws in dither mode */
 const PARTICLE_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -303,8 +282,6 @@ void main() {
   outColor = vec4(vRGB, 1.0) * (glyph * vAlpha * a);
 }`;
 
-/* dither mode, step one: every cloud particle adds a soft splat to a density
-   field with one texel per dither dot. Row 0 is the top, like the output */
 const DENSITY_VS = `#version 300 es
 layout(location = 0) in vec2 aCorner;
 layout(location = 1) in vec4 aA;
@@ -333,8 +310,6 @@ void main() {
   outColor = vec4(vWeight * f * f, 0.0, 0.0, 0.0);
 }`;
 
-/* step two: each dot is ink where the field beats its 8x8 Bayer threshold.
-   The cloud still passes behind the trigger */
 const COMPOSITE_FS = `#version 300 es
 precision highp float;
 precision highp int;
@@ -364,9 +339,6 @@ interface PooledContext {
   release: () => void;
 }
 
-/* browsers cap live WebGL contexts per page (Chrome drops the oldest past
-   16), so a page full of selects keeps only the most recently used few and
-   hands idle ones back; they come back on the next hover or open */
 const MAX_CONTEXTS = 6;
 const contextPool: PooledContext[] = [];
 
@@ -391,40 +363,27 @@ function dropPooledContext(entry: PooledContext) {
   if (index >= 0) contextPool.splice(index, 1);
 }
 
-/* ---------- end shaders ---------- */
-
 interface FrameParams {
-  /** Output size in CSS pixels. */
   width: number;
   height: number;
-  /** Whether the menu texture is drawn at all this frame. */
   panel: boolean;
-  /** Menu texture rect in output CSS pixels. */
   panelRect: [number, number, number, number];
-  /** Menu rect inside the texture, in CSS pixels. */
   popupRect: [number, number, number, number];
   cell: number;
   cols: number;
   rows: number;
   shadow: number;
-  /** Trigger rect in output CSS pixels, and its corner radius. */
   trigger: [number, number, number, number];
   radius: number;
-  /** UV offset of the four color taps a particle averages. */
   tap: [number, number];
-  /** 0 particle, 1 dither, 2 ascii. */
   mode: number;
-  /** Size of one dither dot in device pixels, a whole number. */
   ditherPx: number;
-  /** Dither ink, 0-1 RGB. */
   ink: RGB;
-  /** Glyphs in the ASCII atlas. */
   glyphCount: number;
 }
 
 let instanceSeed = 0;
 
-/* mulberry32: seeded so the WebGL and WebGPU builds draw identical frames */
 function createRandom(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -472,7 +431,6 @@ function luminance(c: RGB) {
   return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 }
 
-/* keeps a particle color visible on the menu's background */
 function legible(c: RGB, dark: boolean): RGB {
   const lum = luminance(c);
   if (dark && lum < 0.3) {
@@ -642,8 +600,6 @@ export function createParticleSelect(
   let reducedMotion = motionQuery.matches;
   let dark = false;
 
-  /* ---------- DOM ---------- */
-
   const container = document.createElement("div");
   container.className = "cui-ps";
 
@@ -708,8 +664,6 @@ export function createParticleSelect(
     }
   }
   if (!native && host instanceof HTMLCanvasElement) swapToDivHost();
-
-  /* ---------- GPU renderer (WebGL2) ---------- */
 
   let gl: WebGL2RenderingContext | null = null;
   let glFailed = false;
@@ -841,8 +795,6 @@ export function createParticleSelect(
     return true;
   }
 
-  /* the dither field has one texel per dot, covering the output from its top
-     left; returns the field's extent in CSS pixels */
   function sizeDensity(frame: FrameParams): [number, number] {
     const g = gl!;
     const dot = Math.max(1, frame.ditherPx);
@@ -1020,7 +972,6 @@ export function createParticleSelect(
     release: releaseContext,
   };
 
-  /* the context is made on first use rather than on mount */
   function acquireContext() {
     if (glReady && gl && !gl.isContextLost()) {
       touchPooledContext(pooled);
@@ -1028,7 +979,6 @@ export function createParticleSelect(
     }
     if (glFailed || destroyed) return false;
     if (gl) {
-      /* a lost or handed-back context can't be reused: start on a fresh canvas */
       output.removeEventListener("webglcontextlost", onContextLost);
       const fresh = output.cloneNode(false) as HTMLCanvasElement;
       output.replaceWith(fresh);
@@ -1085,10 +1035,6 @@ export function createParticleSelect(
     finishAll();
   }
 
-  /* ---------- end renderer ---------- */
-
-  /* ---------- state ---------- */
-
   type Phase = "closed" | "opening" | "open" | "closing";
   let phase: Phase = "closed";
   let side: 1 | -1 = 1;
@@ -1096,17 +1042,14 @@ export function createParticleSelect(
   let destroyed = false;
   let raf = 0;
   let handoffPending = false;
-  /* end of an html-in-canvas open: the capture waits off screen for one frame */
   let handoffQueued = false;
   let handoffCopy: HTMLCanvasElement | null = null;
   let closePending: { accent: RGB } | null = null;
   let closeTimer = 0;
   let panelReady = false;
-  /* a menu that opened with a plain fade has no particle grid to dissolve */
   let openedWithParticles = false;
   let replica: HTMLCanvasElement | null = null;
 
-  /* geometry, in CSS pixels relative to the container (trigger top-left) */
   let tw = 0;
   let th = 0;
   let triggerRadius = 10;
@@ -1121,26 +1064,20 @@ export function createParticleSelect(
   let outH = 1;
   let dpr = 1;
 
-  /* menu grid */
   let cell = 4;
   let cols = 0;
   let rows = 0;
   let mask = new Uint8Array(1);
   let cellOf = new Int32Array(0);
-  /* grid cells outside the rounded menu: they follow its shadow */
   let cornerCells = new Int32Array(0);
 
-  /* panel particles: one per menu cell */
   let count = 0;
   let homeX = new Float32Array(0);
   let homeY = new Float32Array(0);
-  /* 0 next to the trigger, 1 at the menu's far edge */
   let far = new Float32Array(0);
   let rand = new Float32Array(0);
   let shadeC = new Float32Array(0);
   let mode = new Uint8Array(0);
-  /* opening: came out of the trigger (1) or turned around mid-flight (0);
-     closing: left from its cell (1) or from mid-flight (0) */
   let wasHome = new Uint8Array(0);
   let t0 = new Float32Array(0);
   let dur = new Float32Array(0);
@@ -1162,7 +1099,6 @@ export function createParticleSelect(
   let shadowStart = 0;
   let shadowDur = 1;
 
-  /* text particles (trigger value morph) */
   let textCount = 0;
   let txFrom = new Float32Array(0);
   let tyFrom = new Float32Array(0);
@@ -1183,8 +1119,6 @@ export function createParticleSelect(
   const MODE_IN = 1;
   const MODE_OUT = 2;
   const MODE_GONE = 3;
-
-  /* ---------- helpers ---------- */
 
   function pickConfig(next: ParticleSelectOptions): Partial<Config> {
     const resolved = resolveOptions(DEFAULTS, next) as Partial<Config> &
@@ -1216,7 +1150,6 @@ export function createParticleSelect(
     return Math.max(config.speed, 0.05);
   }
 
-  /* 0 particle, 1 dither, 2 ascii; capitalised values work too */
   function modeIndex() {
     const value = String(config.mode).toLowerCase();
     return value === "dither" ? 1 : value === "ascii" ? 2 : 0;
@@ -1241,7 +1174,6 @@ export function createParticleSelect(
     return legible(raw ? parseColor(raw) : fgColor(), dark);
   }
 
-  /* light or dark from the nearest opaque background behind the select */
   function detectScheme() {
     let el: Element | null = root.parentElement ?? root;
     while (el) {
@@ -1259,8 +1191,6 @@ export function createParticleSelect(
     container.dataset.scheme = dark ? "dark" : "light";
     paintSwatches();
   }
-
-  /* ---------- DOM sync ---------- */
 
   function swapToDivHost() {
     const div = document.createElement("div");
@@ -1388,8 +1318,6 @@ export function createParticleSelect(
     return -1;
   }
 
-  /* ---------- geometry ---------- */
-
   function measure() {
     tw = trigger.offsetWidth;
     th = trigger.offsetHeight;
@@ -1424,8 +1352,6 @@ export function createParticleSelect(
     host.style.width = `${hw}px`;
     host.style.height = `${hh}px`;
 
-    /* room for the sheet's overshoot, the swell below the menu and the
-       swirl over the trigger */
     const marginX = Math.max(56, pw * 0.22) + 24;
     const minX = Math.min(0, hostX) - marginX;
     const maxX = Math.max(tw, hostX + hw) + marginX;
@@ -1472,8 +1398,6 @@ export function createParticleSelect(
     const w = Math.min(r.w, Math.max(box.x + box.w - r.x, 1));
     return { x: r.x, y: r.y, w, h: r.h };
   }
-
-  /* ---------- menu grid ---------- */
 
   function buildGrid() {
     cell = Math.max(1, config.particleSize) * (modeIndex() === 2 ? 2 : 1);
@@ -1559,7 +1483,6 @@ export function createParticleSelect(
     rendererUploadGlyphs(glyphAtlas);
   }
 
-  /* the transition's color before shading: dither mode inks with it alone */
   let ink: RGB = [0, 0, 0];
 
   function shadeAll(accent: RGB) {
@@ -1573,8 +1496,6 @@ export function createParticleSelect(
       }
     }
   }
-
-  /* ---------- menu capture ---------- */
 
   function drawReplica() {
     const hw = pw + PAD * 2;
@@ -1598,7 +1519,6 @@ export function createParticleSelect(
     const radius = parseFloat(style.borderTopLeftRadius) || 0;
     const popupBox = popup.getBoundingClientRect();
 
-    /* outer shadows, clipped to outside the panel like CSS does */
     const shadows = parseShadows(style.boxShadow);
     if (shadows.length) {
       ctx.save();
@@ -1717,7 +1637,6 @@ export function createParticleSelect(
     ctx.fillText(text, r.left - originX, r.top - originY + ascent);
   }
 
-  /* ink cells of a text span, at device-pixel resolution */
   function inkOf(el: HTMLElement) {
     const rect = textRect(el);
     const text = el.textContent ?? "";
@@ -1772,14 +1691,6 @@ export function createParticleSelect(
     return { cells: Float32Array.from(cells), color, size: step * stride, rect };
   }
 
-  /* ---------- transitions ---------- */
-
-  /* Opening follows the reference: the sheet slides out from under the
-     trigger's edge below the value, runs sideways under the trigger a little
-     past its ends, sags into a V and settles into the menu, nearest rows
-     first. Closing swells the menu out in the picked item's color, then
-     swirls it up past and behind the trigger and into the new value. */
-
   function origin(i: number, out: [number, number]) {
     out[0] = valueRect.x + rand[i * 6] * valueRect.w;
     out[1] = (side > 0 ? th - cell * 0.8 : cell * 0.8) + (rand[i * 6 + 1] - 0.5) * cell * 0.6;
@@ -1811,8 +1722,6 @@ export function createParticleSelect(
     const start = t0[i];
     const s = clamp01((t - start) / dur[i]);
     if (m === MODE_IN) {
-      /* sideways first with an overshoot, then down: the sheet runs out under
-         the trigger, sags into a V and settles into the menu */
       const over = c1x[i];
       const lag = c1y[i];
       const u = s - 1;
@@ -1827,10 +1736,6 @@ export function createParticleSelect(
         y += wobble * 0.7 * noiseY(i, t);
       }
       if (wasHome[i]) {
-        /* hangs off the trigger and overshoots its ends only a little. Past
-           the ends the sheet droops away in a curve, its edge stays ragged
-           while it runs out, and anything above that edge is eased back
-           rather than pinned, so no straight line forms */
         const slack = pw * 0.15 + 8;
         const left = hostX + PAD - slack;
         x = Math.min(Math.max(x, left), left + pw + slack * 2);
@@ -1855,7 +1760,6 @@ export function createParticleSelect(
       state.mask = landed;
       return;
     }
-    /* MODE_OUT */
     if (t < start) {
       state.x = ax[i];
       state.y = ay[i];
@@ -1868,8 +1772,6 @@ export function createParticleSelect(
     const e = easeInOut(s);
     let x = bezier(ax[i], c1x[i], c2x[i], bx[i], e);
     let y = bezier(ay[i], c1y[i], c2y[i], by[i], e);
-    /* closing in, each particle orbits the value it is headed for, so the
-       cloud turns as it drains in */
     const ox = x - bx[i];
     const oy = y - by[i];
     const turn = spin[i] * smooth(0.2, 1, s) * clamp01(1 - Math.hypot(ox, oy) / 240);
@@ -1924,7 +1826,6 @@ export function createParticleSelect(
       origin(i, o);
       maxDist = Math.max(maxDist, Math.hypot(homeX[i] - o[0], homeY[i] - o[1]));
     }
-    /* the V's point sits between the value and the menu's middle */
     const axis = (valueRect.x + valueRect.w / 2 + centerX) / 2;
     const reach = Math.max(axis - (hostX + PAD), hostX + PAD + pw - axis, 1);
     for (let i = 0; i < count; i++) {
@@ -1938,7 +1839,6 @@ export function createParticleSelect(
       }
       if (mode[i] === MODE_HOME) continue;
       if (mode[i] === MODE_OUT && state.alpha > 0.01) {
-        /* caught on its way out: turn around from where it is */
         ax[i] = state.x;
         ay[i] = state.y;
         startSize[i] = Math.max(state.size, cell * 0.5);
@@ -1981,8 +1881,6 @@ export function createParticleSelect(
     const spread = clamp01(config.spread);
     const centerX = hostX + PAD + pw / 2;
     const inkCount = newInk.length / 3;
-    /* the whole cloud turns one way, rising on the far side and curling over
-       into the value; a few particles tumble against it */
     const turnSign = -side;
     for (let i = 0; i < count; i++) {
       evaluate(i, t);
@@ -1998,7 +1896,6 @@ export function createParticleSelect(
       let sx: number;
       let sy: number;
       if (m === MODE_HOME || (m === MODE_IN && state.mask > 0.5)) {
-        /* the far end of the menu lets go first */
         sx = homeX[i];
         sy = homeY[i];
         wasHome[i] = 1;
@@ -2022,7 +1919,6 @@ export function createParticleSelect(
         ex = newInk[pick * 3];
         ey = newInk[pick * 3 + 1];
       }
-      /* swell down and out first, then up past the trigger */
       const out = (sx - centerX) / (pw / 2);
       ax[i] = sx;
       ay[i] = sy;
@@ -2051,7 +1947,6 @@ export function createParticleSelect(
     return shadowFrom + (shadowTo - shadowFrom) * s;
   }
 
-  /* old value text scatters, the new one forms from incoming particles */
   function beginMorph(t: number, oldInk: ReturnType<typeof inkOf>, nextInk: ReturnType<typeof inkOf>) {
     const k = speed();
     const oldN = oldInk ? oldInk.cells.length / 3 : 0;
@@ -2117,8 +2012,6 @@ export function createParticleSelect(
     delete valueEl.dataset.morph;
   }
 
-  /* ---------- frame ---------- */
-
   function ensureInstances(n: number) {
     if (instances.length < n * STRIDE) {
       instances = new Float32Array(Math.ceil(n * 1.25) * STRIDE);
@@ -2134,7 +2027,6 @@ export function createParticleSelect(
     const oy = outY;
     const hw = pw + PAD * 2;
     const hh = ph + PAD * 2;
-    /* particles sit on the menu's pixel grid, like the reference mosaic */
     const gridX = hostX + PAD;
     const gridY = hostY + PAD;
     let allLanded = true;
@@ -2142,13 +2034,10 @@ export function createParticleSelect(
     const drawMode = modeIndex();
     const dither = drawMode === 1;
     const shading = clamp01(config.shade);
-    /* ASCII characters flicker about 15 times a second while they fly */
     const tick = Math.floor(t * 15);
     for (let i = 0; i < count; i++) {
       evaluate(i, t);
       const m = mode[i];
-      /* in dither mode a departing cell gives way only as its ink comes in,
-         so the menu breaks into dots instead of opening holes */
       const leaving = dither && m !== MODE_IN && wasHome[i] === 1;
       mask[cellOf[i]] = Math.round((leaving ? Math.max(state.mask, state.tex) : state.mask) * 255);
       if (m === MODE_IN && state.mask < 1) allLanded = false;
@@ -2156,10 +2045,6 @@ export function createParticleSelect(
       if (state.alpha <= 0.004 || state.size <= 0.05) continue;
       const o = n * STRIDE;
       if (dither) {
-        /* a soft splat in the density field the 8x8 Bayer matrix thresholds,
-           at its unsnapped position so the field moves smoothly. Shade paints
-           broad light and dark patches onto the sheet rather than per
-           particle, so they come out as different patterns, not noise */
         const hx = homeX[i];
         const hy = homeY[i];
         const patch =
@@ -2190,7 +2075,6 @@ export function createParticleSelect(
       data[o + 1] = gridY + (Math.floor((state.y - gridY) / cell) + 0.5) * cell - oy;
       let style = 0;
       if (drawMode === 2) {
-        /* the character gets denser as the particle lands */
         const energy = 0.3 + 0.7 * rand[i * 6 + 5];
         const fill = energy + (1 - energy) * state.tex;
         style = Math.min(GLYPHS.length - 1, Math.floor(fill * GLYPHS.length));
@@ -2268,7 +2152,6 @@ export function createParticleSelect(
       radius: triggerRadius,
       tap: [cell / 4 / hw, cell / 4 / hh],
       mode: drawMode,
-      /* half a particle per dot: two CSS pixels at the default size */
       ditherPx: Math.max(1, Math.round(Math.max(1, Math.round(cell / 2)) * dpr)),
       ink,
       glyphCount: GLYPHS.length,
@@ -2308,17 +2191,12 @@ export function createParticleSelect(
     if (!raf && !destroyed) raf = requestAnimationFrame(loop);
   }
 
-  /* ---------- open / close ---------- */
-
   function setOpenAttr(open: boolean) {
     if (open) container.dataset.open = "";
     else delete container.dataset.open;
     trigger.setAttribute("aria-expanded", open ? "true" : "false");
   }
 
-  /* fallback mode fades the DOM menu out while the canvas draws it, and keeps
-     it clickable so an option can be picked as it forms; html-in-canvas mode
-     keeps the source canvas painted (blank) so captures keep arriving */
   function hideMenu(hidden: boolean) {
     host.style.opacity = hidden && !native ? "0" : "";
   }
@@ -2420,14 +2298,11 @@ export function createParticleSelect(
     phase = "closing";
     output.style.display = "block";
     if (wasOpen && native) {
-      /* wait for one capture with the new selection drawn in; until then the
-         source canvas keeps showing the menu */
       panelReady = false;
       closePending = { accent };
       requestNativePaint();
       closeTimer = window.setTimeout(() => {
         if (!closePending) return;
-        /* no fresh capture came: dissolve the last one the source still shows */
         if (host instanceof HTMLCanvasElement) {
           rendererUploadPanel(host);
           panelReady = true;
@@ -2462,8 +2337,6 @@ export function createParticleSelect(
     beginClose(t);
     step(t);
     kick();
-    /* a GPU frame drawn now reaches the screen a frame later, so clearing the
-       source canvas right away would blank the menu for that frame */
     const canvas = host;
     const ctx = sourceCtx;
     if (ctx && canvas instanceof HTMLCanvasElement) {
@@ -2501,7 +2374,6 @@ export function createParticleSelect(
     if (animate && oldInk) morphTo(oldInk);
   }
 
-  /* value changed without the menu (typeahead while closed, a new `value` prop) */
   function morphTo(oldInk: ReturnType<typeof inkOf>) {
     if (!particlesOn()) return;
     valueRect = textRect(currentEl) ?? valueRect;
@@ -2535,7 +2407,6 @@ export function createParticleSelect(
     }
   }
 
-  /* drops every running transition at its end state */
   function finishAll() {
     cancelClosePending();
     if (morphActive) endMorph();
@@ -2569,8 +2440,6 @@ export function createParticleSelect(
     }
   }
 
-  /* ---------- html-in-canvas capture ---------- */
-
   let paintRetries = 0;
 
   function stashCapture(canvas: HTMLCanvasElement) {
@@ -2586,7 +2455,6 @@ export function createParticleSelect(
     sourceCtx.clearRect(0, 0, canvas.width, canvas.height);
   }
 
-  /* runs before the next paint, so the clear and the capture land together */
   function finishHandoff() {
     if (!handoffQueued) return;
     handoffQueued = false;
@@ -2598,7 +2466,6 @@ export function createParticleSelect(
 
   function onPaint() {
     if (!native || !sourceCtx || !(host instanceof HTMLCanvasElement)) return;
-    /* a closed menu has nothing to capture (and no paint record to capture) */
     if (phase === "closed" || host.style.display === "none") return;
     const canvas = host;
     try {
@@ -2606,7 +2473,6 @@ export function createParticleSelect(
       drawHtmlInCanvas(canvas, sourceCtx, box);
       paintRetries = 0;
     } catch (error) {
-      /* the first paint after the menu appears has no paint record yet */
       if (paintRetries < 6 && error instanceof DOMException && error.name === "InvalidStateError") {
         paintRetries++;
         requestAnimationFrame(() => requestNativePaint());
@@ -2628,9 +2494,6 @@ export function createParticleSelect(
     }
     if (phase === "open") {
       if (handoffPending || handoffQueued) {
-        /* the GPU frame with the finished menu is still on screen, and a clear
-           issued here only lands next frame; showing the capture now would draw
-           the menu (and its shadow) twice, so hold it until then */
         stashCapture(canvas);
         if (handoffPending) {
           handoffPending = false;
@@ -2640,11 +2503,9 @@ export function createParticleSelect(
       }
       return;
     }
-    /* while the particles run, the capture only feeds the GPU */
     rendererUploadPanel(canvas);
     const t = performance.now() / 1000;
     if (closePending) {
-      /* startClose clears the source a frame later, once the GPU shows the menu */
       panelReady = true;
       startClose(t);
       return;
@@ -2659,12 +2520,9 @@ export function createParticleSelect(
     (host as PaintableCanvas).onpaint = onPaint;
   }
 
-  /* ---------- input ---------- */
-
   let typeBuffer = "";
   let typeTimer = 0;
 
-  /* a repeated letter cycles through matches, a longer query refines in place */
   function typeahead(char: string) {
     const n = items.length;
     if (!n) return;
@@ -2788,7 +2646,6 @@ export function createParticleSelect(
     if (phase !== "open" && phase !== "opening") return;
     const index = optionIndex(event.target);
     if (index < 0 || items[index]?.disabled) return;
-    /* mousedown on the menu is cancelled, so focus never left the trigger */
     closeMenu(index);
   }
 
@@ -2824,7 +2681,6 @@ export function createParticleSelect(
     if (reducedMotion) finishAll();
   }
 
-  /* the GPU context is made on hover or focus, ahead of the first click */
   function prewarm() {
     if (!config.disabled && !reducedMotion) rendererReady();
   }
@@ -2853,8 +2709,6 @@ export function createParticleSelect(
     });
   }
 
-  /* the trigger follows its container; a resize re-fits the open menu, and
-     jumps a running transition to its end since its geometry is stale */
   let observedWidth = -1;
   const resizeObserver = new ResizeObserver(() => {
     if (destroyed) return;

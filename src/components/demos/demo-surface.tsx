@@ -15,8 +15,6 @@ export interface DemoSurface {
   props: { className: string; style: CSSProperties; children: ReactNode };
 }
 
-/** The docs signup that a full-page demo covers up, for demos that lay out
-    their own page content instead of using PageDemoContent. */
 export function PageDemoSignup() {
   const onDocs = usePathname()?.startsWith("/docs") ?? false;
   return onDocs ? <NewsletterInline /> : null;

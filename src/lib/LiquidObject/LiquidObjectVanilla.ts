@@ -115,7 +115,7 @@ const DEFAULTS: Required<LiquidObjectOptions> = {
   metallic: 0.15,
   tint: "",
   depth: 0.05,
-  bevel: 0.5,
+  bevel: 0.1,
   highlight: "#ffffff",
   environmentIntensity: 1,
   brightness: 1,

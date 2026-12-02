@@ -111,6 +111,7 @@ const HINTS: Record<string, string> = {
   "glyph-rain":
     "matrix rain code falling glyphs katakana light glow digital",
   "grid": "3d tiles ripple waves",
+  "heatmap-reveal": "loading skeleton placeholder shimmer heat map thermal infrared camera reveal suspense",
   "hex-float": "hexagon tiles shiny perspective tilt cursor lift",
   "ink-object":
     "3d model gltf glb svg png ink hatching strokes dashes print linocut woodcut",

@@ -13,15 +13,16 @@ import { StageHint } from "@/components/demos/demo-stage";
 import { useDemoControls } from "@/hooks/use-demo-controls";
 import { DitheredObject } from "@/components/docs/live/DitheredObject";
 import {
-  DUCK_MODEL,
+  LOGO_SVG,
   ModelStatus,
   backgroundControl,
   stagingControls,
   useModelSource,
   useThemeBackground,
+  useThemedModel,
 } from "@/demos/object-kit";
 
-const DEFAULT_MODEL = DUCK_MODEL;
+const DEFAULT_MODEL = LOGO_SVG;
 
 const whenDither = (values: Record<string, unknown>) => values.dither === true;
 
@@ -101,12 +102,14 @@ export function DitheredObjectDemo() {
     setSrc: (next) => setValue("src", next),
     defaultSrc: DEFAULT_MODEL,
   });
+  const modelSrc = useThemedModel(src);
   const props = { src, ...values };
 
   return (
     <>
       <DitheredObject
         {...props}
+        src={modelSrc}
         background={background ?? ""}
         onLoad={model.onLoad}
         onError={model.onError}

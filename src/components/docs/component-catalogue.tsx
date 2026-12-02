@@ -1,13 +1,13 @@
 import Link from "next/link";
 
-import { ORDERED_COMPONENTS } from "@/components/common/component-groups";
+import { NEWEST_COMPONENTS } from "@/components/common/component-groups";
 import { PreviewVideo } from "@/components/common/preview-video";
 import { NewDot } from "@/components/docs/docs-sidebar";
 
 export function ComponentCatalogue() {
   return (
     <ul className="catalogue-enter mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {ORDERED_COMPONENTS.map((component) => (
+      {NEWEST_COMPONENTS.map((component) => (
         <li key={component.href}>
           <Link
             href={component.href}

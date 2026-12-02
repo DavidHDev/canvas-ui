@@ -21,12 +21,9 @@ import { createPortal } from "react-dom";
 
 import { ORDERED_COMPONENTS } from "@/components/common/component-groups";
 import { DURATION, EASE_OUT } from "@/components/common/motion-tokens";
+import { useThemedVideo } from "@/components/common/preview-video";
 import { SiteLogo } from "@/components/common/site-logo";
-import {
-  COMPONENTS,
-  isLightVideo,
-  type ComponentEntry,
-} from "@/data/components";
+import { COMPONENTS, type ComponentEntry } from "@/data/components";
 import { cn } from "@/lib/utils";
 
 const PREVIEWS = new Map(COMPONENTS.map((entry) => [entry.href, entry]));
@@ -143,6 +140,7 @@ export function DocsNavList({
   const pathname = usePathname();
   const shouldReduceMotion = useReducedMotion();
   const [preview, setPreview] = useState<ComponentEntry | null>(null);
+  const previewVideo = useThemedVideo(preview?.video ?? "");
   const activeRef = useRef(false);
   const canHover = useSyncExternalStore(
     subscribeHover,
@@ -279,18 +277,13 @@ export function DocsNavList({
               >
                 <div className="frame shadow-[var(--shadow-popover)]">
                   <video
-                    key={preview.video}
-                    src={preview.video}
+                    key={previewVideo}
+                    src={previewVideo}
                     autoPlay
                     loop
                     muted
                     playsInline
-                    className={cn(
-                      "aspect-4/3 w-full rounded-control object-cover",
-                      isLightVideo(preview.video)
-                        ? "dark:invert dark:hue-rotate-180"
-                        : "invert hue-rotate-180 dark:invert-0 dark:hue-rotate-0",
-                    )}
+                    className="aspect-4/3 w-full rounded-control object-cover"
                   />
                 </div>
               </motion.div>

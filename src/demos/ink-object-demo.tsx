@@ -6,7 +6,7 @@ import { StageHint } from "@/components/demos/demo-stage";
 import { useDemoControls } from "@/hooks/use-demo-controls";
 import { InkObject } from "@/components/docs/live/InkObject";
 import {
-  DUCK_MODEL,
+  LOGO_SVG,
   ModelStatus,
   backgroundControl,
   stagingControls,
@@ -14,7 +14,7 @@ import {
   useThemeBackground,
 } from "@/demos/object-kit";
 
-const DEFAULT_MODEL = DUCK_MODEL;
+const DEFAULT_MODEL = LOGO_SVG;
 const AUTO_INK = "";
 
 const whenInk = (values: Record<string, unknown>) => values.ink === true;

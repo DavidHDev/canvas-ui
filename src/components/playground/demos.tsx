@@ -241,6 +241,15 @@ export const PLAYGROUND_DEMOS: PlaygroundDemo[] = [
     Component: load(() => import("@/demos/grid-demo").then((m) => m.GridDemo)),
   },
   {
+    slug: "heatmap-reveal",
+    name: "Heatmap Reveal",
+    description: "The page loads as a heatmap that burns away.",
+    kind: "wrap",
+    Component: load(() =>
+      import("@/demos/heatmap-reveal-demo").then((m) => m.HeatmapRevealDemo),
+    ),
+  },
+  {
     slug: "hex-float",
     name: "Hex Float",
     description: "The page on shiny floating hex tiles.",

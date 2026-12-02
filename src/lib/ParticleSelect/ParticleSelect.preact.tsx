@@ -23,7 +23,6 @@ export function ParticleSelect({
 }: ParticleSelectProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<ParticleSelectInstance | null>(null);
-  /* a rebuilt engine starts from the latest props and keeps an uncontrolled pick */
   const latestRef = useRef(options);
   const pickedRef = useRef<string | undefined>(undefined);
 

@@ -61,7 +61,7 @@ const CONTROLS = {
     group: "Object",
     advanced: true,
   }),
-  bevel: scrub("Bevel", 1, { min: 0, max: 1, step: 0.05, group: "Object", advanced: true }),
+  bevel: scrub("Bevel", 0.1, { min: 0, max: 1, step: 0.05, group: "Object", advanced: true }),
   ...stagingControls({
     floatIntensity: 1,
     rotationIntensity: 1,

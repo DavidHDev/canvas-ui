@@ -203,8 +203,6 @@ float hash21(vec2 p){
   return fract(p.x * p.y);
 }
 
-/* each cell returns (distance metric, metric at the edge, cell center) in
-   lattice units, so whole cells can light up together */
 vec4 hexCell(vec2 p){
   const vec2 s = vec2(1.0, 1.7320508);
   vec4 hC = floor(vec4(p, p - vec2(0.5, 1.0)) / s.xyxy) + 0.5;
@@ -246,7 +244,6 @@ vec4 cellInfo(vec2 p){
   return squareCell(p);
 }
 
-/* rounded-rectangle radius: 0 in the middle, 1 at the edges */
 float rimRadius(vec2 px){
   vec2 q = abs(px / uResolution * 2.0 - 1.0);
   q = q * q;
@@ -295,8 +292,6 @@ void main(){
   float fire = step(1.0 - 0.07 * uFlicker, hash21(vec2(key * 91.7, slot)));
   float flick = fire * smoothstep(0.0, 0.05, local) * exp(-local * 4.0);
 
-  /* lines and fills add up separately: dark pages glow with both, light
-     pages ink mostly the lines so the cells stay clean */
   float lineE = uLattice * mCell * 0.55 + flowE * 1.3 + pulse * 1.0 + flick * 1.6;
   float fillE = flowE * 0.16 + pulse * 0.06 + flick * 0.35;
   float lines = mCell * (core + halo * 0.2) * lineE;
@@ -708,8 +703,6 @@ export function createForceField(
   const clamp = (value: number, min: number, max: number) =>
     Math.min(Math.max(value, min), max);
 
-  /* page luminance, 0 dark to 1 light: the field glows on dark pages and
-     inks on light ones */
   let pageLight = 0;
   const probe = document.createElement("canvas");
   probe.width = probe.height = 1;
@@ -792,8 +785,6 @@ export function createForceField(
     return htmlInCanvas && config.layer === "page";
   }
 
-  /* outside page mode the capture stays on the source canvas, so switching
-     layer on a live instance never blanks the content */
   function uploadContent() {
     if (!htmlInCanvas || !contentDirty) return;
     contentDirty = false;
@@ -1047,8 +1038,6 @@ export function createForceField(
     start();
   }
 
-  /* with content, events come from it (so panels laid over the field don't
-     trigger it); without, the field listens to the window */
   const pointerTarget: EventTarget = content ?? window;
   const leaveTarget: EventTarget = content ?? document.documentElement;
   pointerTarget.addEventListener("pointerdown", onPointerDown as EventListener);

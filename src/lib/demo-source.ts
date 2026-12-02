@@ -8,7 +8,7 @@ function srcPath(file: string) {
   return path.join(SRC_ROOT, file.replace(/^src\//, ""));
 }
 const SITE_URL = "https://canvasui.dev";
-const CORS_ASSET = /^\/(?:assets\/models\/|logo-icon\.svg$)/;
+const CORS_ASSET = /^\/(?:assets\/models\/|logo-icon(?:-black)?\.svg$)/;
 
 const KIT_FILE = "src/demos/standalone-kit.tsx";
 const KIT_MODULES = new Set([

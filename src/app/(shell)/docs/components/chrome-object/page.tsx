@@ -102,7 +102,7 @@ const API_REFERENCE: ApiProp[] = [
     description:
       "Edge rounding of extruded 2D assets (0 to 1). Rounded edges catch the most light.",
     type: "number",
-    defaultValue: "1",
+    defaultValue: "0.1",
   },
   {
     name: "background",

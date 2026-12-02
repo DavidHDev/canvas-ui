@@ -1,18 +1,33 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useTheme } from "next-themes";
 
 import { cn } from "@/lib/utils";
-import { isLightVideo } from "@/data/components";
+
+const emptySubscribe = () => () => {};
+
+export function useThemedVideo(src: string) {
+  const { resolvedTheme } = useTheme();
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+  return mounted && resolvedTheme === "dark"
+    ? src.replace(/\.webm$/, "-dark.webm")
+    : src;
+}
 
 export function PreviewVideo({
-  src,
+  src: lightSrc,
   className,
 }: {
   src: string;
   className?: string;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const src = useThemedVideo(lightSrc);
 
   useEffect(() => {
     const video = ref.current;
@@ -88,9 +103,6 @@ export function PreviewVideo({
       tabIndex={-1}
       className={cn(
         "grayscale transition-[filter] duration-300 ease-out group-hover:grayscale-0 group-focus-visible:grayscale-0 motion-reduce:transition-none",
-        isLightVideo(src)
-          ? "dark:invert dark:hue-rotate-180"
-          : "invert hue-rotate-180 dark:invert-0 dark:hue-rotate-0",
         className,
       )}
     />

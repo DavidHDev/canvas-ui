@@ -12,6 +12,7 @@ import {
   stagingControls,
   useModelSource,
   useThemeBackground,
+  useThemedModel,
 } from "@/demos/object-kit";
 
 const DEFAULT_MODEL = BOLT_MODEL;
@@ -61,7 +62,7 @@ const CONTROLS = {
     group: "Object",
     advanced: true,
   }),
-  bevel: scrub("Bevel", 0.5, { min: 0, max: 1, step: 0.01, group: "Object", advanced: true }),
+  bevel: scrub("Bevel", 0.1, { min: 0, max: 1, step: 0.01, group: "Object", advanced: true }),
   ...stagingControls({
     floatIntensity: 1,
     rotationIntensity: 0.5,
@@ -90,12 +91,14 @@ export function LiquidObjectDemo() {
     setSrc: (next) => setValue("src", next),
     defaultSrc: DEFAULT_MODEL,
   });
+  const modelSrc = useThemedModel(src);
   const props = { src, ...values };
 
   return (
     <>
       <LiquidObject
         {...props}
+        src={modelSrc}
         background={background ?? ""}
         onLoad={model.onLoad}
         onError={model.onError}

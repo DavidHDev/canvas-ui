@@ -1,49 +1,11 @@
 "use client";
 
-import { useTheme } from "next-themes";
 import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 
 import { ParticleReveal } from "@/components/docs/live/ParticleReveal";
 import { supportsHtmlInCanvas } from "@/lib/ParticleReveal/ParticleRevealVanilla";
 
 const emptySubscribe = () => () => {};
-
-function FallbackVideo() {
-  const { resolvedTheme } = useTheme();
-  const mounted = useSyncExternalStore(
-    emptySubscribe,
-    () => true,
-    () => false,
-  );
-  const tone = !mounted
-    ? null
-    : resolvedTheme === "light"
-      ? "light"
-      : resolvedTheme === "dark"
-        ? "dark"
-        : null;
-
-  return (
-    <>
-      <div
-        aria-hidden
-        className="absolute inset-0 bg-[url(/assets/fallback-hero-poster-light.jpg)] bg-cover bg-center dark:bg-[url(/assets/fallback-hero-poster-dark.jpg)]"
-      />
-      {tone ? (
-        <video
-          key={tone}
-          src={`/assets/fallback-hero-${tone}.mp4`}
-          autoPlay
-          muted
-          loop
-          playsInline
-          aria-hidden
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      ) : null}
-    </>
-  );
-}
 
 export function HeroReveal({
   background,
@@ -185,7 +147,7 @@ export function HeroReveal({
   if (!native) {
     return (
       <div className="absolute inset-0">
-        <FallbackVideo />
+        {background}
         {children}
       </div>
     );
@@ -194,14 +156,14 @@ export function HeroReveal({
   return (
     <div ref={hostRef} className="absolute inset-0">
       <ParticleReveal
-        radius={700}
-        softness={0.55}
+        radius={860}
+        softness={0.75}
         size={1}
         scatter={0}
-        drift={2}
-        aberration={70}
-        bend={100}
-        fade={1}
+        drift={1.2}
+        aberration={32}
+        bend={44}
+        fade={0.6}
         threshold={0}
         smoothing={0.5}
         style={{ position: "absolute", inset: 0 }}

@@ -11,7 +11,7 @@ import { ParticleSelectDemo } from "@/demos/particle-select-demo";
 export const metadata: Metadata = {
   title: "Particle Select",
   description:
-    "An accessible select whose menu assembles out of pixel particles, a 1-bit dither or ASCII characters as it opens and dissolves back into the trigger in the picked option's color. Keyboard support, form submission and CSS variable theming are built in. Works in every browser; with html-in-canvas the particles come from the live menu. Works in any framework.",
+    "An accessible select whose menu assembles out of pixel particles, an 8×8 Bayer dither or ASCII characters as it opens and dissolves back into the trigger in the picked option's color. Keyboard support, form submission and CSS variable theming are built in. Works in every browser; with html-in-canvas the particles come from the live menu. Works in any framework.",
   alternates: { canonical: "/docs/components/particle-select" },
 };
 
@@ -33,7 +33,7 @@ const USAGE = [
   },
   {
     title: "Draw it with dither or ASCII",
-    body: "mode changes how the particles are drawn: square pixels by default, a 1-bit ordered dither that the menu resolves through, or flickering ASCII characters. The motion stays the same.",
+    body: "mode changes how the particles are drawn: square pixels by default, an 8×8 Bayer dither that the menu dissolves in through, or flickering ASCII characters. The motion stays the same.",
     fileName: "terminal.tsx",
     source: `<ParticleSelect label="Framework" items={frameworks} mode="ascii" />`,
   },
@@ -153,7 +153,7 @@ const API_REFERENCE: ApiProp[] = [
   {
     name: "mode",
     description:
-      'How the particles are drawn: square pixels, a 1-bit ordered dither, or ASCII characters. Capitalised values ("ASCII") work too.',
+      'How the particles are drawn: square pixels, an 8×8 Bayer dither, or ASCII characters. Capitalised values ("ASCII") work too.',
     type: '"particle" | "dither" | "ascii"',
     defaultValue: '"particle"',
   },
@@ -177,7 +177,7 @@ const API_REFERENCE: ApiProp[] = [
   },
   {
     name: "shade",
-    description: "Light and dark variation between particles (0 to 1).",
+    description: "Light and dark variation between particles (0 to 1). In dither mode it shades broad patches of the sheet.",
     type: "number",
     defaultValue: "0.5",
   },

@@ -81,9 +81,6 @@ function usePageScrollSync(inner: HTMLElement | null) {
         scroller.scrollTop = window.scrollY;
       }
     };
-    /* scrolls that start inside the panel (the signup button, tabbing to a
-       link) move the page too once they finish, unless the page is past the
-       panel's end; moving the page mid-scroll would cancel a smooth one */
     let settle = 0;
     const pull = () => {
       window.clearTimeout(settle);

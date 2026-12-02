@@ -397,6 +397,26 @@ body:has([data-page-demo]) [data-newsletter-inline]:not([data-page-demo] *) {
   animation-delay: 60ms;
 }
 
+@keyframes hero-shimmer {
+  from {
+    background-position: 160% 0;
+  }
+  to {
+    background-position: -60% 0;
+  }
+}
+
+.hero-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    transparent 30%,
+    color-mix(in oklab, var(--foreground) 7%, transparent) 50%,
+    transparent 70%
+  );
+  background-size: 220% 100%;
+  animation: hero-shimmer 1.8s ease-in-out infinite;
+}
+
 .reveal {
   opacity: 0;
   transform: translateY(14px);
@@ -911,6 +931,9 @@ li:nth-child(3) .featured-video-card strong {
   .hero-panel-enter {
     animation: hero-enter-fade 400ms ease both;
     animation-delay: 0ms;
+  }
+  .hero-shimmer {
+    animation: none;
   }
   .reveal {
     transform: none;

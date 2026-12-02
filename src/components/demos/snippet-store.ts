@@ -5,6 +5,10 @@ export interface DemoSnippet {
   selfClosing?: boolean;
 }
 
+export class JsxCode {
+  constructor(readonly code: string) {}
+}
+
 let current: DemoSnippet | null = null;
 
 export function publishDemoSnippet(snippet: DemoSnippet | null) {
@@ -21,6 +25,7 @@ function fmtJsxProp(key: string, value: unknown): string | null {
   if (value === undefined || value === null || typeof value === "function") {
     return null;
   }
+  if (value instanceof JsxCode) return `${key}={${value.code}}`;
   if (typeof value === "string") return `${key}=${JSON.stringify(value)}`;
   if (typeof value === "boolean") return value ? key : `${key}={false}`;
   if (typeof value === "number") return `${key}={${fmtNum(value)}}`;
