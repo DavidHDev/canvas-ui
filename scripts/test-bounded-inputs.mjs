@@ -24,7 +24,6 @@ try {
       const queue = liquid ? "queued" : "queuedMelts";
       const method = liquid ? "splat" : "melt";
       const limit = liquid ? 64 : 32;
-      const perFrame = liquid ? limit : 4;
       const ready = renderer === "Vanilla" ? "true"
         : liquid ? "Boolean(gpu && effects && fluidTargets)"
           : "Boolean(gpu && targetsReady && pointerFx)";
@@ -102,21 +101,18 @@ try {
           for (let i = 0; i < 10000; i++) instance[method](i / 10000, 0.5, 1, 1);
           return instance.inspect();
         }, { method });
-        assert.equal(offscreen.queued.length, limit, `${file}: imperative queue must be bounded`);
+        assert.equal(offscreen.queued.length, 1, `${file}: offscreen input must coalesce to the latest`);
         assert.equal(offscreen.running, false);
-        assert.equal(offscreen.queued[0][0], (10000 - limit) / 10000);
+        assert.equal(offscreen.queued[0][0], 9999 / 10000);
         await page.evaluate(() => setVisible(true));
-        for (let i = 0; i < limit / perFrame; i++) {
-          const applied = await page.evaluate(() => {
-            const before = window.applied.length;
-            flushFrame();
-            return window.applied.slice(before);
-          });
-          assert.equal(applied.length, perFrame, `${file}: per-frame work cap`);
-        }
+        const appliedOffscreen = await page.evaluate(() => {
+          const before = window.applied.length;
+          flushFrame();
+          return window.applied.slice(before);
+        });
+        assert.equal(appliedOffscreen.length, 1, `${file}: only the latest offscreen input replays`);
+        assert.equal(appliedOffscreen[0].input[0], 9999 / 10000);
         assert.equal(await page.evaluate(() => instance.inspect().queued.length), 0);
-        assert.deepEqual(await page.evaluate(() => applied.map(item => item.input[0])),
-          Array.from({ length: limit }, (_, i) => (10000 - limit + i) / 10000));
 
         const hidden = await page.evaluate(({ method }) => {
           setHidden(true);
@@ -126,11 +122,12 @@ try {
           setHidden(false);
           return { result, afterUnhide: instance.inspect() };
         }, { method });
-        assert.equal(hidden.result.queued.length, limit);
+        assert.equal(hidden.result.queued.length, 1, `${file}: hidden input must coalesce to the latest`);
         assert.equal(hidden.result.running, false);
         assert.equal(hidden.afterUnhide.running, false);
         await page.evaluate(() => setVisible(true));
-        for (let i = 0; i < limit / perFrame; i++) await page.evaluate(() => flushFrame());
+        await page.evaluate(() => flushFrame());
+        assert.equal(await page.evaluate(() => instance.inspect().queued.length), 0);
 
         if (liquid) {
           const drag = await page.evaluate(() => {
@@ -185,7 +182,7 @@ try {
         assert.equal(destroyed.running, false);
         assert.equal(destroyed.destroyed, true);
         assert.deepEqual(errors, []);
-        console.log(`PASS ${component} ${renderer}: 10k inputs bounded to ${limit}, ${perFrame}/frame, FIFO, visibility, pointer handling, disposal`);
+        console.log(`PASS ${component} ${renderer}: 10k offscreen inputs coalesced to latest, visible queue bounded to ${limit}, visibility, pointer handling, disposal`);
       } finally {
         await context.close();
       }
