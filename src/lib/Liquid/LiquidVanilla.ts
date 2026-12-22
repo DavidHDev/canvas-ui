@@ -853,7 +853,9 @@ export function createLiquid(
   const pointers = new Map<number, { x: number; y: number }>();
 
   function enqueueSplat(splat: Splat) {
-    if (queued.length >= MAX_PENDING_SPLATS) queued.shift();
+    // Offscreen or hidden, only the latest input is worth replaying.
+    if (!visible || document.hidden) queued.length = 0;
+    else if (queued.length >= MAX_PENDING_SPLATS) queued.shift();
     queued.push(splat);
   }
 
@@ -861,6 +863,8 @@ export function createLiquid(
     cancelAnimationFrame(raf);
     running = false;
     pointers.clear();
+    // Drop stale queued splats, keeping only the most recent one.
+    queued.splice(0, queued.length - 1);
   }
 
   function onVisibilityChange() {
