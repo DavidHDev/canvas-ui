@@ -15,6 +15,7 @@
 - [Asciify](https://canvasui.dev/docs/components/asciify): A soft lens that follows the cursor and redraws live HTML beneath it as ascii characters
 - [Bend](https://canvasui.dev/docs/components/bend): Folds the top and bottom of live HTML over straight virtual edges, like scrolling on the face of a cube
 - [Blaze](https://canvasui.dev/docs/components/blaze): Firelight, smoke and embers rising behind or over any page, with heat haze bending live HTML
+- [Blood](https://canvasui.dev/docs/components/blood): Pictures drain to silver and headings bleed into realistic liquid blood that runs, pools into a mirror, smears and heals back; click to splatter, hold to bleed, drag to cut, or flood the page to change it
 - [Bubble](https://canvasui.dev/docs/components/bubble): A glassy droplet that trails the cursor as blending metaballs and refracts the live page beneath it
 - [Cloth](https://canvasui.dev/docs/components/cloth): Hangs live HTML on a piece of fabric you can grab, fold and fling; it sways in the wind, falls back into place and stays interactive across folds
 - [Clouds](https://canvasui.dev/docs/components/clouds): Theme-aware mist that blurs and refracts live HTML, parted by cursor wind

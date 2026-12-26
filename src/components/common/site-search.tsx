@@ -84,6 +84,8 @@ const HINTS: Record<string, string> = {
     "ascii text characters cursor trail overlay gradient glyph terminal matrix ripple click",
   "bend": "scroll cube fold",
   "blaze": "fire sparks embers smoke heat haze glow background footer hero",
+  "blood":
+    "drip splatter gore horror halloween cut wound slash bleed liquid fluid damage game vignette pool red",
   "bubble":
     "droplet metaball glass refraction cursor trail liquid blob",
   "canvas":

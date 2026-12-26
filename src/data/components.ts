@@ -81,6 +81,16 @@ export const COMPONENTS: ComponentEntry[] = [
     added: "2026-07-21",
   },
   {
+    href: "/docs/components/blood",
+    name: "Blood",
+    description:
+      "Pictures and headings bleed into real, wet blood that runs, pools and heals. Click to splatter, hold to bleed, drag to cut.",
+    video: "/assets/videos/blood.webm",
+    support: "both",
+    added: "2026-12-26",
+    isNew: true,
+  },
+  {
     href: "/docs/components/bubble",
     name: "Bubble",
     description:

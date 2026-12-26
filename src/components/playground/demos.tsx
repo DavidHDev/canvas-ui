@@ -81,6 +81,15 @@ export const PLAYGROUND_DEMOS: PlaygroundDemo[] = [
     ),
   },
   {
+    slug: "blood",
+    name: "Blood",
+    description: "Pictures and headings bleed into real, wet blood, then heal.",
+    kind: "wrap",
+    Component: load(() =>
+      import("@/demos/blood-demo").then((m) => m.BloodDemo),
+    ),
+  },
+  {
     slug: "bubble",
     name: "Bubble",
     description: "A glassy droplet trailing the cursor.",

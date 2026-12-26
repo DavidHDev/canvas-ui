@@ -128,6 +128,7 @@ These draw your real, interactive HTML into the canvas. The full effect needs HT
 | [**Liquid**](https://canvasui.dev/docs/components/liquid) | Pointer-driven fluid simulation      | [**Ripple**](https://canvasui.dev/docs/components/ripple)             | Water ripples from every click         |
 | [**Cloth**](https://canvasui.dev/docs/components/cloth)   | Fabric you can grab, fold and fling  | [**Droplets**](https://canvasui.dev/docs/components/droplets)         | Rain running down the screen           |
 | [**Bubble**](https://canvasui.dev/docs/components/bubble) | Metaball droplet trailing the cursor | [**Displacement**](https://canvasui.dev/docs/components/displacement) | Grid that ripples away from the cursor |
+| [**Blood**](https://canvasui.dev/docs/components/blood)   | Pictures bleed, run, pool and heal    |                                                                       |                                        |
 
 </details>
 

@@ -18,6 +18,7 @@ const ROUTES: { path: string; priority: number }[] = [
   { path: "/docs/components/asciify", priority: 0.8 },
   { path: "/docs/components/bend", priority: 0.8 },
   { path: "/docs/components/blaze", priority: 0.8 },
+  { path: "/docs/components/blood", priority: 0.8 },
   { path: "/docs/components/bubble", priority: 0.8 },
   { path: "/docs/components/canvas", priority: 0.8 },
   { path: "/docs/components/chrome-object", priority: 0.8 },

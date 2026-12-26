@@ -43,6 +43,11 @@ const COMPONENTS: Record<string, ComponentDef> = {
     description:
       "Firelight, lit smoke and drifting embers rising from the bottom of your page, behind or over your content. With html-in-canvas the heat haze bends your live HTML. The cursor stirs the smoke like liquid. No dependencies.",
   },
+  blood: {
+    base: "Blood",
+    description:
+      "Pictures drain to silver and headings bleed into realistic liquid blood that runs down the page, pools into a mirror and heals back to the exact page. Click to splatter, hold to bleed, drag to cut. With html-in-canvas it works on your live HTML. No dependencies.",
+  },
   bubble: {
     base: "Bubble",
     description:
