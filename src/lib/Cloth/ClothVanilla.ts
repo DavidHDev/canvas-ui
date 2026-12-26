@@ -78,6 +78,10 @@ const SUBDIVIDE = 4;
 const BASE_BLEED = 72;
 const MAX_BLEED = 960;
 const COLLIDE = 0.7;
+const FOLDED = 0.35;
+const UNFOLD_AFTER = 0.5;
+const UNFOLD_RATE = 24;
+const UNFOLD_MAX = 60;
 const SHADOW_SCALE = 1 / 3;
 const WEAVE_PX = 3.2;
 
@@ -1214,6 +1218,31 @@ function initializeCloth(
 
   let windTime = Math.random() * 100;
   let settledFrames = 0;
+  let foldedFor = 0;
+  let unfold = 0;
+
+  function isFolded() {
+    const flat = cellX * cellY * FOLDED;
+    for (let j = 0; j < rows - 1; j++) {
+      for (let i = 0; i < cols - 1; i++) {
+        const a = (j * cols + i) * 3;
+        const b = a + 3;
+        const c = a + cols * 3;
+        const turn =
+          (pos[b] - pos[a]) * (pos[c + 1] - pos[a + 1]) -
+          (pos[b + 1] - pos[a + 1]) * (pos[c] - pos[a]);
+        if (turn < flat) return true;
+      }
+    }
+    return false;
+  }
+
+  function updateUnfold(h: number) {
+    const stuck = held < 0 && !config.float && isFolded();
+    foldedFor = stuck ? foldedFor + h : 0;
+    if (foldedFor > UNFOLD_AFTER) unfold = Math.min(unfold + h * UNFOLD_RATE, UNFOLD_MAX);
+    else if (!stuck) unfold = held < 0 && unfold > 0.05 ? unfold * Math.exp(-h * 2) : 0;
+  }
 
   function step(h: number) {
     const floating = config.float;
@@ -1223,15 +1252,20 @@ function initializeCloth(
     const home = floating
       ? 0
       : (config.pin === "none" ? 6 + settle * 30 : settle * 8) *
-        (held >= 0 ? 0.05 : 1 + recover * 3);
+        (held >= 0 ? 0.05 : 1 + recover * 3) +
+        unfold;
     const gravity = floating ? 0 : GRAVITY;
     const drag = floating && held < 0 ? 0.9 : 0.985;
     const brush = Math.min(Math.max(config.brush, 0), 1) * pointer.energy;
-    const thickness = COLLIDE * Math.min(cellX, cellY);
-    const maxMove = thickness * 0.45;
+    const spacing = COLLIDE * Math.min(cellX, cellY);
+    const hold = 1 - unfold / UNFOLD_MAX;
+    const thickness = spacing * hold;
+    const touching = thickness > spacing * 0.05;
+    const maxMove = spacing * 0.45;
     const h2 = h * h;
     windTime += h;
     recover *= Math.exp(-h * 1.2);
+    updateUnfold(h);
     const t = windTime;
     const gust =
       0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * 0.37)) * (0.6 + 0.4 * Math.sin(t * 0.91 + 1.3));
@@ -1319,6 +1353,7 @@ function initializeCloth(
     }
 
     const links = linkA.length;
+    const weave = Math.max(hold * hold, 0.01);
     for (let it = 0; it < ITERATIONS; it++) {
       for (let c = 0; c < links; c++) {
         const p = linkA[c];
@@ -1340,7 +1375,7 @@ function initializeCloth(
           if (d < floor) length = floor;
           else stiff = bend;
         }
-        const s = (stiff * (d - length)) / (d * total);
+        const s = (weave * stiff * (d - length)) / (d * total);
         pos[a] += dx * s * wp;
         pos[a + 1] += dy * s * wp;
         pos[a + 2] += dz * s * wp;
@@ -1348,7 +1383,7 @@ function initializeCloth(
         pos[b + 1] -= dy * s * wq;
         pos[b + 2] -= dz * s * wq;
       }
-      if (it === (ITERATIONS >> 1)) {
+      if (touching && it === (ITERATIONS >> 1)) {
         collide(thickness);
         layer(thickness);
       }
@@ -1377,8 +1412,10 @@ function initializeCloth(
       }
     }
 
-    collide(thickness);
-    layer(thickness);
+    if (touching) {
+      collide(thickness);
+      layer(thickness);
+    }
     for (let n = 0; n < count; n++) {
       if (pos[n * 3 + 2] < 0) pos[n * 3 + 2] = 0;
     }
@@ -1665,7 +1702,9 @@ function initializeCloth(
     if (hoverAt.on && held < 0) updateHover();
 
     const windy = !reducedMotion && !config.float && config.wind > 0.001;
-    settledFrames = held < 0 && !windy && moved < 0.01 && pointer.energy < 0.01 ? settledFrames + 1 : 0;
+    const unfolding = unfold > 0 || foldedFor > 0;
+    const calm = held < 0 && !windy && !unfolding && moved < 0.01 && pointer.energy < 0.01;
+    settledFrames = calm ? settledFrames + 1 : 0;
     if (settledFrames > 30) {
       fitBleed(true);
       render();
