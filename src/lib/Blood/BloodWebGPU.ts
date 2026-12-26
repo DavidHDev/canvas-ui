@@ -387,6 +387,12 @@ fn noise(p: vec2f) -> f32 {
 }
 `;
 
+const NEAR = `
+fn nearAt(p: vec2i) -> vec4f {
+  return fetch(uNear, p / 4);
+}
+`;
+
 const SITES = `
 fn luckOf(key: vec2f) -> vec4f {
   return vec4f(hash(key), hash(key + 17.3), hash(key + 41.7), hash(key + 71.9));
@@ -481,6 +487,18 @@ fn paint(v: Screen) -> @location(0) vec4f {
 }
 `;
 
+const REGRID_FRAG = `
+@fragment
+fn paint(v: Screen) -> @location(0) vec4f {
+  let g = v.spot.xy * u.uScale + u.uMove - 0.5;
+  let p = vec2i(floor(g));
+  let f = fract(g);
+  let top = mix(clip(uImage, p), clip(uImage, p + vec2i(1, 0)), f.x);
+  let low = mix(clip(uImage, p + vec2i(0, 1)), clip(uImage, p + 1), f.x);
+  return mix(top, low, f.y);
+}
+`;
+
 const SHIFT_FRAG = `
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
@@ -563,7 +581,7 @@ fn paint(v: Screen) -> @location(0) vec4f {
 }
 `;
 
-const FLUX_FRAG = `
+const FLUX_FRAG = `${NEAR}
 fn cling(s: vec4f) -> f32 {
   let r = u.uRest / max(s.r, u.uRest * 0.7);
   return u.uWet * smoothstep(0.35, 0.8, s.a) * r * r * r;
@@ -578,6 +596,9 @@ fn ease(a: f32, b: f32) -> f32 {
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
   let p = vec2i(v.spot.xy);
+  if (nearAt(p).r < 0.5) {
+    return vec4f(0.0);
+  }
   let lim = extent(uState) - 1;
   let c = clip(uState, p);
   let e = clip(uState, p + vec2i(1, 0));
@@ -603,7 +624,7 @@ fn paint(v: Screen) -> @location(0) vec4f {
 }
 `;
 
-const SMOOTH_FRAG = `
+const SMOOTH_FRAG = `${NEAR}
 fn bell(x: f32, reach: f32) -> f32 {
   let t = x / (reach + 1.0);
   return exp(-x * x / (2.0 * u.uSigma * u.uSigma)) * max(1.0 - t * t, 0.0);
@@ -611,6 +632,9 @@ fn bell(x: f32, reach: f32) -> f32 {
 
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
+  if (nearAt(vec2i(v.spot.xy)).r < 0.5) {
+    return vec4f(0.0);
+  }
   let reach = ceil(u.uSigma * 3.6);
   var sum = tap(uFlux, v.uv).rg;
   var total = 1.0;
@@ -647,7 +671,7 @@ fn stirAt(p: vec2f) -> vec2f {
 }
 `;
 
-const BANK_FRAG = `${NOISE}
+const BANK_FRAG = `${NEAR}${NOISE}
 fn vein(a: vec2f) -> f32 {
   return noise(vec2f(a.x * 0.040 + 1.7 * noise(a * 0.011), a.y * 0.0052)) + 0.5 * noise(vec2f(a.x * 0.105 + 9.0, a.y * 0.013));
 }
@@ -655,6 +679,9 @@ fn vein(a: vec2f) -> f32 {
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
   let p = vec2i(v.spot.xy);
+  if (nearAt(p).b < 0.5) {
+    return vec4f(0.0);
+  }
   let e = clip(uState, p + vec2i(1, 0)).a;
   let w = clip(uState, p - vec2i(1, 0)).a;
   let d = clip(uState, p + vec2i(0, 1)).a;
@@ -685,7 +712,7 @@ fn paint(v: Screen) -> @location(0) vec4f {
 }
 `;
 
-const APPLY_FRAG = `${STIR}
+const APPLY_FRAG = `${NEAR}${STIR}
 fn sink(h: f32, hold: f32) -> f32 {
   let x = max(h - u.uRest * 1.02 - hold, 0.0);
   let k = min(x, u.uDeep);
@@ -714,6 +741,9 @@ fn spill(pull: f32, h: f32) -> f32 {
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
   let p = vec2i(v.spot.xy);
+  if (nearAt(p).b < 0.5) {
+    return fetch(uState, p);
+  }
   let lim = extent(uState) - 1;
   let s = fetch(uState, p);
   let h = s.r;
@@ -976,7 +1006,7 @@ fn paint(v: Screen) -> @location(0) vec4f {
 }
 `;
 
-const DRIFT_FRAG = `${NOISE}${STIR}${SWEEP}
+const DRIFT_FRAG = `${NEAR}${NOISE}${STIR}${SWEEP}
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
   let p = vec2i(v.spot.xy);
@@ -984,7 +1014,8 @@ fn paint(v: Screen) -> @location(0) vec4f {
   let here = fetch(uState, p);
   let wet = here.b;
   var speed = vec2f(0.0);
-  for (var j = -1; j <= 1; j++) {
+  let wetted = nearAt(p).b > 0.5;
+  for (var j = -1; wetted && j <= 1; j++) {
     for (var i = -1; i <= 1; i++) {
       let q = p + vec2i(i, j) * 2;
       let x = max(clip(uState, q).r - u.uRest * 1.02, 0.0);
@@ -1080,50 +1111,96 @@ fn paint(v: Screen) -> @location(0) vec4f {
 }
 `;
 
-const TILES_FRAG = `
+const SCOUT_FRAG = `
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
-  let corner = vec2i(v.spot.xy) * 16;
-  let size = extent(uState);
-  let middle = (floor(v.spot.xy) + 0.5) * 16.0 * u.uCell;
+  let corner = vec2i(v.spot.xy) * 4;
+  let lim = extent(uState) - 1;
+  let middle = (floor(v.spot.xy) + 0.5) * 4.0 * u.uCell;
+  var front = 0.0;
   for (var i = 0; i < 8; i++) {
-    let front = u.uFronts[i];
-    if (front.z > 0.0 && length(middle - front.xy) < front.z + 80.0 + 12.0 * u.uCell) {
-      return vec4f(1.0);
+    let f = u.uFronts[i];
+    if (f.z > 0.0 && length(middle - f.xy) < f.z + 80.0 + 4.0 * u.uCell) {
+      front = 1.0;
     }
   }
+  var live = 0.0;
   if (u.uTouch.y > 0.0) {
     let along = u.uBrush.zw - u.uBrush.xy;
     let t = clamp(dot(middle - u.uBrush.xy, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
-    if (length(middle - u.uBrush.xy - along * t) < u.uTouch.x + 12.0 * u.uCell) {
-      return vec4f(1.0);
+    if (length(middle - u.uBrush.xy - along * t) < u.uTouch.x + 4.0 * u.uCell) {
+      live = 1.0;
     }
   }
-  var shown = 0.0;
-  for (var j = 0; j < 16; j++) {
-    for (var i = 0; i < 16; i++) {
-      let q = corner + vec2i(i, j);
-      if (q.x < size.x && q.y < size.y) {
-        let s = fetch(uState, q);
-        let e = fetch(uEmit, q);
-        if (abs(s.r - u.uRest) > u.uRest * 0.12 || e.r + e.g + e.b > 0.0) {
-          return vec4f(1.0);
+  var most = 0.0;
+  var fed = 0.0;
+  var coat = 0.0;
+  var marks = 0.0;
+  var past = 0.0;
+  for (var j = 0; j < 4; j++) {
+    for (var i = 0; i < 4; i++) {
+      let q = min(corner + vec2i(i, j), lim);
+      let s = fetch(uState, q);
+      most = max(most, abs(s.r - u.uRest));
+      coat = max(coat, s.a);
+      past = max(past, s.b);
+      marks = max(marks, 1.0 - s.g);
+      if (s.b > 0.0) {
+        marks = max(marks, step(0.2, fetch(uZone, vec2i((vec2f(q) + 0.5) * u.uCell)).g));
+      }
+      if (u.uTorn > 0.5) {
+        let tear = fetch(uTear, q);
+        if (tear.r > -2.0 || abs(tear.g) + abs(tear.b) > 0.12) {
+          marks = 1.0;
         }
-        if (shown < 0.5) {
-          let a = fetch(uAux, q);
-          if (s.g < 1.0 || s.b > 0.0 || s.a > 0.0 || a.b > 0.0 || abs(a.r) + abs(a.g) > 0.0) {
-            shown = 1.0;
-          } else if (u.uTorn > 0.5) {
-            let tear = fetch(uTear, q);
-            if (tear.r > -2.0 || abs(tear.g) + abs(tear.b) > 0.12) {
-              shown = 1.0;
-            }
-          }
+        if (max(tear.r, tear.a) > -2.0) {
+          coat = 1.0;
         }
       }
     }
   }
-  return vec4f(shown, shown, 0.0, 1.0);
+  for (var j = 0; j < 2; j++) {
+    for (var i = 0; i < 2; i++) {
+      let at = (vec2f(corner) + 1.0 + 2.0 * vec2f(f32(i), f32(j))) / vec2f(lim + 1);
+      let e = tap(uEmit, at);
+      let a = tap(uAux, at);
+      fed = max(fed, e.r + e.g + e.b);
+      past = max(past, a.b + abs(a.r) + abs(a.g));
+    }
+  }
+  live = max(live, max(step(u.uRest * select(0.12, 0.02, front > 0.5), most), step(0.000001, fed)));
+  let wet = max(live, max(step(u.uRest * 0.03, most), step(0.000001, coat)));
+  marks = step(0.000001, marks);
+  return vec4f(max(max(wet, marks), max(front, step(0.000001, past))), marks, live, wet);
+}
+`;
+
+const NEAR_FRAG = `
+@fragment
+fn paint(v: Screen) -> @location(0) vec4f {
+  let p = vec2i(v.spot.xy);
+  var most = vec4f(0.0);
+  for (var j = -2; j <= 2; j++) {
+    for (var i = -2; i <= 2; i++) {
+      let s = clip(uImage, p + vec2i(i, j));
+      most = max(most, vec4f(s.a, select(vec3f(0.0), vec3f(s.g, s.a, 0.0), max(abs(i), abs(j)) < 2)));
+    }
+  }
+  return most;
+}
+`;
+
+const TILES_FRAG = `
+@fragment
+fn paint(v: Screen) -> @location(0) vec4f {
+  let corner = vec2i(v.spot.xy) * 4;
+  var most = vec4f(0.0);
+  for (var j = 0; j < 4; j++) {
+    for (var i = 0; i < 4; i++) {
+      most = max(most, clip(uImage, corner + vec2i(i, j)));
+    }
+  }
+  return most;
 }
 `;
 
@@ -1141,10 +1218,56 @@ fn paint(v: Screen) -> @location(0) vec4f {
 }
 `;
 
-const SKIN_FRAG = `
+const LEAN_FRAG = `${NEAR}
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
   let p = vec2i(v.spot.xy);
+  if (nearAt(p).b < 0.5) {
+    return vec4f(0.0);
+  }
+  var sum = vec4f(0.0);
+  for (var i = -3; i <= 3; i++) {
+    let x = f32(i);
+    let q = p + vec2i(i, 0);
+    let s = clip(uState, q);
+    if (u.uTorn > 0.5 && clip(uTear, q).r >= 0.5) {
+      continue;
+    }
+    let k = exp(-x * x / 5.2) * smoothstep(0.25, 0.7, s.a);
+    sum += k * vec4f(1.0, x, vec2f(1.0, x) * (s.r - u.uRest));
+  }
+  return sum;
+}
+`;
+
+const MASS_FRAG = `${NEAR}
+@fragment
+fn paint(v: Screen) -> @location(0) vec4f {
+  let p = vec2i(v.spot.xy);
+  if (nearAt(p).b < 0.5) {
+    return vec4f(0.0);
+  }
+  var sum = vec3f(0.0);
+  var mass = 0.0;
+  for (var i = -3; i <= 3; i++) {
+    let x = f32(i);
+    let q = p + vec2i(i, 0);
+    let a = clip(uState, q).a;
+    let k = exp(-x * x * 0.5);
+    sum += k * vec3f(max(a, clip(uEmit, q).g), select(vec2f(0.0), vec2f(1.0, x) * a, abs(i) < 3));
+    mass += k;
+  }
+  return vec4f(sum.x / mass, sum.yz, 0.0);
+}
+`;
+
+const SKIN_FRAG = `${NEAR}
+@fragment
+fn paint(v: Screen) -> @location(0) vec4f {
+  let p = vec2i(v.spot.xy);
+  if (nearAt(p).b < 0.5) {
+    return vec4f(0.0);
+  }
   var sum = 0.0;
   var total = 0.0001;
   var coat = 0.0;
@@ -1152,32 +1275,30 @@ fn paint(v: Screen) -> @location(0) vec4f {
   var slope = vec2f(0.0);
   var centre = vec2f(0.0);
   for (var j = -3; j <= 3; j++) {
-    for (var i = -3; i <= 3; i++) {
-      let o = vec2f(f32(i), f32(j));
-      let q = p + vec2i(i, j);
-      let s = clip(uState, q);
-      let r = dot(o, o);
-      let near = exp(-r * 0.5);
-      coat += near * max(s.a, clip(uEmit, q).g);
-      mass += near;
-      if (u.uTorn < 0.5 || clip(uTear, q).r < 0.5) {
-        let k = exp(-r / 5.2) * smoothstep(0.25, 0.7, s.a);
-        total += k;
-        centre += k * o;
-        sum += k * (s.r - u.uRest);
-        slope += k * o * (s.r - u.uRest);
-      }
-    }
+    let y = f32(j);
+    let q = p + vec2i(0, j);
+    let s = clip(uLean, q);
+    let k = exp(-y * y / 5.2);
+    let near = exp(-y * y * 0.5);
+    coat += near * clip(uMass, q).r;
+    mass += near;
+    total += k * s.r;
+    centre += k * vec2f(s.g, y * s.r);
+    sum += k * s.b;
+    slope += k * vec2f(s.a, y * s.b);
   }
   sum /= total;
   return vec4f(max(sum, 0.0), (slope - sum * centre) / (total * u.uCell * 1.35), coat / mass);
 }
 `;
 
-const BROAD_FRAG = `
+const BROAD_FRAG = `${NEAR}
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
   let p = vec2i(v.spot.xy);
+  if (nearAt(p).r < 0.5) {
+    return vec4f(0.0);
+  }
   let first = u.uFirst > 0.5;
   let way = select(vec2i(0, 1), vec2i(1, 0), first);
   let wide = 5.4 / u.uCell;
@@ -1199,26 +1320,31 @@ fn paint(v: Screen) -> @location(0) vec4f {
 }
 `;
 
-const TINT_FRAG = `
+const TINT_FRAG = `${NEAR}
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
   let p = vec2i(v.spot.xy);
+  let near = nearAt(p);
+  if (max(near.g, near.b) < 0.5) {
+    return vec4f(1.0, 0.0, 0.0, 0.0);
+  }
   var sum = vec2f(0.0);
   var slope = vec2f(0.0);
   var total = 0.0;
   for (var j = -2; j <= 2; j++) {
-    for (var i = -2; i <= 2; i++) {
-      let o = vec2f(f32(i), f32(j));
-      let s = clip(uState, p + vec2i(i, j));
-      let k = exp(-dot(o, o) * 0.5);
-      slope += k * o * s.a;
-      total += k;
-      if (abs(i) < 2 && abs(j) < 2) {
-        sum += select(1.0, 2.0, i == 0) * select(1.0, 2.0, j == 0) * s.gb;
-      }
+    let y = f32(j);
+    let k = exp(-y * y * 0.5);
+    let s = clip(uMass, p + vec2i(0, j)).gb;
+    slope += k * vec2f(s.y, y * s.x);
+    total += k;
+    if (abs(j) > 1) {
+      continue;
+    }
+    for (var i = -1; i <= 1; i++) {
+      sum += select(1.0, 2.0, i == 0) * select(1.0, 2.0, j == 0) * clip(uState, p + vec2i(i, j)).gb;
     }
   }
-  return vec4f(sum / 16.0, slope / (total * u.uCell));
+  return vec4f(sum / 16.0, slope / (total * total * u.uCell));
 }
 `;
 
@@ -1290,7 +1416,12 @@ fn blood(under: vec3f, slope: vec2f, d: f32, q: vec2f, blur: f32, wet: f32) -> v
 `;
 
 const SURFACE = `${TONES}${MATTER}
-fn spline(image: texture_2d<f32>, g: vec2f) -> vec4f {
+struct Taps {
+  at: vec4f,
+  share: vec4f,
+}
+
+fn tapsAt(g: vec2f) -> Taps {
   let x = g - 0.5;
   let i = floor(x);
   let f = x - i;
@@ -1302,9 +1433,17 @@ fn spline(image: texture_2d<f32>, g: vec2f) -> vec4f {
   let g1 = 1.0 - g0;
   let a = (w1 / g0 - 0.5 + i) / u.uGrid;
   let b = (f3 / 6.0 / g1 + 1.5 + i) / u.uGrid;
-  let top = tap(image, a) * g0.x + tap(image, vec2f(b.x, a.y)) * g1.x;
-  let low = tap(image, vec2f(a.x, b.y)) * g0.x + tap(image, b) * g1.x;
-  return top * g0.y + low * g1.y;
+  return Taps(vec4f(a, b), vec4f(g0, g1));
+}
+
+fn blend(image: texture_2d<f32>, t: Taps) -> vec4f {
+  let top = tap(image, t.at.xy) * t.share.x + tap(image, t.at.zy) * t.share.z;
+  let low = tap(image, t.at.xw) * t.share.x + tap(image, t.at.zw) * t.share.z;
+  return top * t.share.y + low * t.share.w;
+}
+
+fn spline(image: texture_2d<f32>, g: vec2f) -> vec4f {
+  return blend(image, tapsAt(g));
 }
 
 fn brim(m: f32) -> f32 {
@@ -1331,8 +1470,11 @@ fn rill(p: vec2f) -> vec2f {
 
 fn heightAt(p: vec2f) -> f32 {
   let s = tap(uSkin, (p + u.uSlide) / u.uSpan);
-  let w = tap(uBroad, (p + u.uSlide) / u.uSpan);
-  var x = (s.r + u.uDome * swell(w.r).x * smoothstep(0.0, 1.6, w.a)) * brim((s.a - 0.5) * u.uBrim);
+  var x = 0.0;
+  if (s.a > 0.5) {
+    let w = tap(uBroad, (p + u.uSlide) / u.uSpan);
+    x = (s.r + u.uDome * swell(w.r).x * smoothstep(0.0, 1.6, w.a)) * brim((s.a - 0.5) * u.uBrim);
+  }
   if (u.uTorn > 0.5) {
     x = max(x, tap(uTear, p / u.uSpan).a);
   }
@@ -1354,20 +1496,58 @@ fn ripple(lane: vec2f) -> vec2f {
 }
 `;
 
+const EDGE_FRAG = `${SURFACE}${NEAR}
+@fragment
+fn paint(v: Screen) -> @location(0) vec4f {
+  let q = vec2i(v.spot.xy);
+  let near = nearAt(q);
+  if (max(near.g, near.b) < 0.5) {
+    return vec4f(0.0);
+  }
+  let p = v.spot.xy * u.uCell - u.uSlide;
+  var shadow = 0.0;
+  var total = 0.0;
+  for (var j = -1; j <= 1; j++) {
+    for (var i = 0; i < 3; i++) {
+      let f = (f32(i) + 0.4) / 3.0;
+      let weight = 1.0 - f * 0.7;
+      let aside = vec2f(-SUN.y, SUN.x) * f32(j) * (0.8 + 4.0 * f);
+      shadow += weight * min(heightAt(p + SUN * (0.6 + 9.0 * f) + aside), 5.0);
+      total += weight;
+    }
+  }
+  shadow /= total;
+  let seen = max(near.g, max(step(0.1, fetch(uSkin, q).a), step(0.02, shadow)));
+  return vec4f(seen, shadow, 0.0, 0.0);
+}
+`;
+
 const LIGHT_FRAG = `${SURFACE}${BEAT}
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
   let p = v.uv * u.uSpan;
   let at = p + u.uShift;
   let film = p + u.uSlide;
+  let edge = tap(uEdge, film / u.uSpan);
+  let moved = beatAt(at);
+  let here = at + moved;
+  if (edge.r <= 0.0) {
+    if (u.uFull > 0.5) {
+      return vec4f(pageAt(uPage, here, moved), 1.0);
+    }
+    return vec4f(0.0);
+  }
   let mark = film + u.uFrom;
   let lane = vec2f(dot(mark, vec2f(u.uDown.y, -u.uDown.x)), dot(mark, u.uDown));
-  let skin = spline(uSkin, film / u.uCell);
-  let tint = spline(uTint, film / u.uCell);
-  let aux = spline(uAux, p / u.uCell);
-  let wide = spline(uBroad, film / u.uCell);
+  let taps = tapsAt(film / u.uCell);
+  let skin = blend(uSkin, taps);
+  let tint = blend(uTint, taps);
+  let aux = tap(uAux, v.uv);
+  let wide = blend(uBroad, taps);
   var coat = skin.a;
-  coat += ((noise(mark * 0.23) - 0.5) * 0.10 + (noise(mark * 0.075 + 5.0) - 0.5) * 0.24) * u.uRough * 4.0 * coat * max(1.0 - coat, 0.0);
+  if (coat * (1.0 - coat) > 0.001) {
+    coat += ((noise(mark * 0.23) - 0.5) * 0.10 + (noise(mark * 0.075 + 5.0) - 0.5) * 0.24) * u.uRough * 4.0 * coat * (1.0 - coat);
+  }
   let bare = clamp(aux.a, 0.0, 1.0);
   let brink = tint.ba;
   let out2 = -brink / max(length(brink), 0.0001);
@@ -1407,31 +1587,20 @@ fn paint(v: Screen) -> @location(0) vec4f {
   var slope = u.uTall * g;
   slope *= min(1.0, 1.9 / max(length(slope), 0.001));
   let liquid = smoothstep(0.1, 1.4, wide.a);
-  let surface = slope + ripple(lane) * u.uSwell * mix(0.5, 1.0, liquid) * smoothstep(0.0, 0.8, m);
+  var wave = vec2f(0.0);
+  if (m > 0.0) {
+    wave = ripple(lane);
+  }
+  let surface = slope + wave * u.uSwell * mix(0.5, 1.0, liquid) * smoothstep(0.0, 0.8, m);
   let seat = mirror(at, surface);
   let rate = fwidth(seat);
   let blur = clamp(0.55 * max(rate.x, rate.y), 0.0, 6.0);
   if (at.x < 0.0 || at.y < 0.0 || at.x > u.uView.x || at.y > u.uView.y) {
     return vec4f(0.0);
   }
-  var shadow = 0.0;
-  if (cover < 1.0) {
-    var total = 0.0;
-    for (var j = -1; j <= 1; j++) {
-      for (var i = 0; i < 3; i++) {
-        let f = (f32(i) + 0.4) / 3.0;
-        let weight = 1.0 - f * 0.7;
-        let aside = vec2f(-SUN.y, SUN.x) * f32(j) * (0.8 + 4.0 * f);
-        shadow += weight * min(heightAt(p + SUN * (0.6 + 9.0 * f) + aside), 5.0);
-        total += weight;
-      }
-    }
-    shadow = smoothstep(0.0, 3.4, shadow / total);
-  }
+  let shadow = smoothstep(0.0, 3.4, edge.g);
   let local = tap(uZone, v.uv);
-  let still = max(max(cover, 1.0 - tint.r), max(shadow * (1.0 - cover), tint.g * step(0.25, local.g))) + dot(abs(drift) + abs(pull), vec2f(1.0)) + step(-1.0, open);
-  let moved = beatAt(at);
-  let here = at + moved;
+  let still = max(max(cover, 1.0 - tint.r), max(shadow * (1.0 - cover), tint.g * step(0.25, local.g))) + dot(abs(pull), vec2f(1.0)) + step(-1.0, open);
   if (still < 0.002) {
     if (u.uFull > 0.5) {
       return vec4f(pageAt(uPage, here, moved), 1.0);
@@ -1489,7 +1658,7 @@ fn paint(v: Screen) -> @location(0) vec4f {
     let d = body * u.uThick / sqrt(1.0 - (1.0 - up * up) / 1.85) + residue;
     let hide = 1.0 - exp(-d / u.uHide);
     if (open < 0.0) {
-      var soft = spline(uSoft, (spot - u.uShift) / u.uCell).rgb;
+      var soft = tap(uSoft, origin).rgb;
       if (picture > 0.0) {
         soft = mix(soft, mix(pale(soft), soft, smoothstep(0.0, 1.0, left)), picture);
       }
@@ -1547,8 +1716,8 @@ fn paint(v: Screen) -> @location(0) vec4f {
 const HALO_FRAG = `
 @fragment
 fn paint(v: Screen) -> @location(0) vec4f {
-  let near = u.uStep * 1.4 / u.uCell;
-  let wide = u.uStep * 5.2 / u.uCell;
+  let near = u.uStep * sqrt(1.96 - u.uTrim) / u.uCell;
+  let wide = u.uStep * sqrt(27.04 - u.uTrim) / u.uCell;
   var sum = vec2f(0.0);
   var total = 0.0;
   for (var i = -7; i <= 7; i++) {
@@ -1798,7 +1967,9 @@ struct Screen {
 }
 
 @vertex
-fn place(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> Screen {
+fn place(@builtin(vertex_index) n: u32) -> Screen {
+  let i = n % 6u;
+  let k = n / 6u;
   let across = extent(uTiles).x;
   let tile = vec2i(i32(k) % across, i32(k) / across);
   let uv = min((vec2f(tile) + cornerOf(i)) * u.uTileUv, vec2f(1.0));
@@ -1832,7 +2003,9 @@ fn place(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> Drop
 
 const TRAIL_VERT = `${NOISE}${SITES}${DROP}
 @vertex
-fn place(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> Drop {
+fn place(@builtin(vertex_index) n: u32) -> Drop {
+  let i = n % 6u;
+  let k = n / 6u;
   let across = extent(uDrips).x;
   let id = vec2i(i32(k) % across, i32(k) / across);
   let d = fetch(uDrips, id);
@@ -1850,6 +2023,7 @@ const SHADERS = {
   depth: DEPTH_FRAG,
   copy: COPY_FRAG,
   shift: SHIFT_FRAG,
+  regrid: REGRID_FRAG,
   soft: SOFT_FRAG,
   ink: INK_FRAG,
   feather: FEATHER_FRAG,
@@ -1862,11 +2036,16 @@ const SHADERS = {
   melt: MELT_FRAG,
   drift: DRIFT_FRAG,
   tear: TEAR_FRAG,
+  scout: SCOUT_FRAG,
+  near: NEAR_FRAG,
   tiles: TILES_FRAG,
   grow: GROW_FRAG,
+  lean: LEAN_FRAG,
+  mass: MASS_FRAG,
   skin: SKIN_FRAG,
   broad: BROAD_FRAG,
   tint: TINT_FRAG,
+  edge: EDGE_FRAG,
   light: LIGHT_FRAG,
   gleam: GLEAM_FRAG,
   halo: HALO_FRAG,
@@ -1881,7 +2060,7 @@ const QUADS = { emit: BOX_VERT + EMIT_FRAG, bead: BOX_VERT + BEAD_FRAG, trail: T
 type ShaderName = keyof typeof SHADERS;
 type QuadName = keyof typeof QUADS;
 
-const TILED = new Set<string>(["bank", "flux", "smooth", "apply", "melt", "drift", "skin", "broad", "tint", "light", "gleam"]);
+const TILED = new Set<string>(["bank", "flux", "smooth", "apply", "melt", "drift", "lean", "mass", "skin", "broad", "tint", "light", "gleam", "halo", "edge"]);
 
 const PICTURES = "img, video, picture, canvas, [data-blood-picture]";
 const KEEP_NATIVE =
@@ -2063,8 +2242,10 @@ function createBloodEngine(
   let fingerNext = gfx.plane({ format: "full" });
   let drips = gfx.plane({ format: "full" });
   let dripsNext = gfx.plane({ format: "full" });
-  const emit = gfx.plane({ format: "half" });
+  const emit = gfx.plane({ format: "half", smooth: true });
   const tear = gfx.plane({ format: "half", smooth: true, clear: [-64, 0, 0, -64] });
+  const lean = gfx.plane({ format: "half" });
+  const mass = gfx.plane({ format: "half" });
   const skin = gfx.plane({ format: "half", smooth: true });
   const tint = gfx.plane({ format: "half", smooth: true, clear: [1, 0, 0, 0] });
   const broad = gfx.plane({ format: "half", smooth: true });
@@ -2075,10 +2256,14 @@ function createBloodEngine(
   const grain = gfx.plane({ format: "byte", smooth: true, tile: true });
   let pool = gfx.plane({ format: "half", smooth: true });
   let poolNext = gfx.plane({ format: "half", smooth: true });
+  const scout = gfx.plane({ format: "byte" });
+  const near = gfx.plane({ format: "byte" });
+  const edge = gfx.plane({ format: "half", smooth: true });
   const tilesRaw = gfx.plane({ format: "byte" });
   const tiles = gfx.plane({ format: "byte" });
   const LIVE: Quad = [0, 0, 1, 0];
   const WET: Quad = [1, 0, 0, 0];
+  const SEEN: Quad = [0, 1, 0, 1];
 
   let width = 1;
   let height = 1;
@@ -2099,6 +2284,14 @@ function createBloodEngine(
   let dark = false;
   let pastDark = false;
   let quality = 1;
+  let laps: number[] = [];
+  let warm = 0;
+  let before = 0;
+  let held = 1;
+  let stuck = 0;
+  let good = 0;
+  let climbing = false;
+  let tuned = false;
 
   function syncDirection() {
     const angle = (config.direction * Math.PI) / 180;
@@ -2108,12 +2301,101 @@ function createBloodEngine(
     if (Math.abs(downY) < 0.0001) downY = 0;
   }
 
+  function rescale() {
+    dpr = gfx.ratio() * Math.max(quality, 0.7 / clamp(gfx.ratio(), 1, 1.4));
+    gfx.resize(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
+  }
+
+  function gridOf(): [number, number, number] {
+    const size = Math.min(clamp(Math.sqrt((width * height) / CELL_BUDGET), 2, 5) / quality, 6);
+    return [size, Math.ceil(width / size) + 1, Math.ceil((height + (width < 900 ? 140 : 0)) / size) + 1];
+  }
+
+  function regrid() {
+    const [size, w, h] = gridOf();
+    if (size === cell) return;
+    const scale = size / cell;
+    const x = Math.floor(scrollX() / size);
+    const y = Math.floor(scrollY() / size);
+    const move = [x * scale - originX, y * scale - originY];
+    gfx.fit(stateNext, w, h);
+    gfx.pass("regrid", stateNext, { uImage: state, uMove: move, uScale: scale });
+    [state, stateNext] = [stateNext, state];
+    gfx.fit(auxNext, w, h);
+    gfx.pass("regrid", auxNext, { uImage: aux, uMove: move, uScale: scale });
+    [aux, auxNext] = [auxNext, aux];
+    filmX = x + (filmX - originX) / scale;
+    filmY = y + (filmY - originY) / scale;
+    originX = x;
+    originY = y;
+    cell = size;
+    gridW = w;
+    gridH = h;
+    const nextX = Math.floor((filmX * cell) / SITE);
+    const nextY = Math.floor((filmY * cell) / SITE);
+    gfx.fit(dripsNext, Math.ceil((gridW * cell) / SITE) + 1, Math.ceil((gridH * cell) / SITE) + 1);
+    gfx.pass("shift", dripsNext, { uImage: drips, uMove: [nextX - siteX, nextY - siteY], uBlank: [0, 0, 0, 0], uStays: [0, 0, 0, 0] });
+    [drips, dripsNext] = [dripsNext, drips];
+    siteX = nextX;
+    siteY = nextY;
+    fitPlanes();
+    layoutDirty = true;
+    scannedAt = -10;
+    debt = Math.max(debt, STEP);
+  }
+
+  function keepPace(delta: number): boolean {
+    if (tuned || delta > 1 || config.speed <= 0 || ++warm < 6) return false;
+    laps.push(delta);
+    const spent = laps.reduce((sum, lap) => sum + lap, 0);
+    if (spent < 0.6 || (laps.length < 15 && spent < 1.5) || laps.length < 5) return false;
+    const pace = laps.sort((a, b) => a - b)[laps.length >> 1];
+    const last = quality;
+    laps = [];
+    warm = 0;
+    if (pace <= 1 / 54) {
+      before = stuck = 0;
+      climbing = false;
+      if (quality < 1 && ++good >= 6) {
+        good = 0;
+        held = quality;
+        climbing = true;
+        quality = Math.min(quality / 0.8, 1);
+      }
+    } else if (climbing) {
+      quality = held;
+      tuned = true;
+    } else {
+      good = 0;
+      if (before > 0 && pace > before * 0.94) stuck++;
+      else {
+        stuck = 0;
+        held = quality;
+      }
+      before = pace;
+      if (stuck > 1 || (stuck > 0 && quality <= 0.5)) {
+        quality = held;
+        tuned = true;
+      } else quality = Math.max(quality * clamp(Math.sqrt(1 / 60 / pace), 0.6, 0.85), 0.5);
+    }
+    if (quality === last) return false;
+    rescale();
+    regrid();
+    return true;
+  }
+
   function syncSize() {
     if (destroyed) return;
-    width = Math.max(output.clientWidth, 1);
-    height = Math.max(output.clientHeight, 1);
-    dpr = gfx.ratio() * quality;
-    gfx.resize(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
+    const wide = Math.max(output.clientWidth, 1);
+    const tall = Math.max(output.clientHeight, 1);
+    if (wide !== width || Math.abs(tall - height) > 150) {
+      quality = held = 1;
+      before = stuck = good = 0;
+      climbing = tuned = false;
+    }
+    width = wide;
+    height = tall;
+    rescale();
     if (native) {
       const ratio = gfx.ratio();
       const w = Math.max(1, Math.round(source!.clientWidth * ratio));
@@ -2124,9 +2406,7 @@ function createBloodEngine(
       }
       paintable!.requestPaint!();
     }
-    const size = clamp(Math.sqrt((width * height) / CELL_BUDGET), 2, 5);
-    const w = Math.ceil(width / size) + 1;
-    const h = Math.ceil((height + (width < 900 ? 140 : 0)) / size) + 1;
+    const [size, w, h] = gridOf();
     const fits = size === cell && w === gridW && gridH * cell >= height && Math.abs(h - gridH) * cell < 150;
     if (!fits) {
       cell = size;
@@ -2138,12 +2418,15 @@ function createBloodEngine(
   }
 
   function fitPlanes() {
-    for (const plane of [state, stateNext, aux, auxNext, ink, stencil, feather, soft, flux, fluxNext, bank, emit, tear, skin, tint, broad, broadNext, gleam, halo, haloNext]) {
+    for (const plane of [state, stateNext, aux, auxNext, ink, stencil, feather, soft, flux, fluxNext, bank, emit, tear, skin, tint, broad, broadNext, gleam, edge, lean, mass]) {
       gfx.fit(plane, gridW, gridH);
     }
     for (const plane of [drips, dripsNext]) {
       gfx.fit(plane, Math.ceil((gridW * cell) / SITE) + 1, Math.ceil((gridH * cell) / SITE) + 1);
     }
+    for (const plane of [halo, haloNext]) gfx.fit(plane, Math.ceil(gridW / (cell < 3 ? 2 : 1)), Math.ceil(gridH / (cell < 3 ? 2 : 1)));
+    gfx.fit(scout, Math.ceil(gridW / 4), Math.ceil(gridH / 4));
+    gfx.fit(near, Math.ceil(gridW / 4), Math.ceil(gridH / 4));
     gfx.fit(tilesRaw, Math.ceil(gridW / TILE), Math.ceil(gridH / TILE));
     gfx.fit(tiles, Math.ceil(gridW / TILE), Math.ceil(gridH / TILE));
     gfx.fit(depth, 1024, 1);
@@ -3092,8 +3375,9 @@ function createBloodEngine(
     }
     gfx.quads("trail", emit, null, drips.width * drips.height, { ...sites, uDrips: drips, uSpan: span(), uBand: band });
 
-    gfx.pass("tiles", tilesRaw, {
+    gfx.pass("scout", scout, {
       ...grid,
+      uZone: zone,
       uState: state,
       uAux: aux,
       uEmit: emit,
@@ -3103,20 +3387,23 @@ function createBloodEngine(
       uFronts: frontData,
       ...finger1,
     });
+    gfx.pass("near", near, { uImage: scout });
+    gfx.pass("tiles", tilesRaw, { uImage: scout });
     gfx.pass("grow", tiles, { uImage: tilesRaw });
 
     if (flow > 0) {
-      gfx.pass("bank", bank, { ...grid, uState: state, uFall: [downX * fall, downY * fall], uDown: [downX, downY], uFrom: film(), uHold: 3.2, uVein: 2.4 }, LIVE);
+      const wetGrid = { ...grid, uNear: near };
+      gfx.pass("bank", bank, { ...wetGrid, uState: state, uFall: [downX * fall, downY * fall], uDown: [downX, downY], uFrom: film(), uHold: 3.2, uVein: 2.4 }, LIVE);
       for (let i = 0; i < steps; i++) {
         if (i === 0) {
           gfx.wipe(flux);
           gfx.wipe(fluxNext);
-          gfx.pass("flux", flux, { ...grid, uState: state, uTension: (flow * gamma) / (6 * cell ** 4), uCap: CAP, uRest: REST, uWet: (flow / cell ** 2) * 900 }, LIVE);
-          gfx.pass("smooth", fluxNext, { ...grid, uFlux: flux, uStep: [1 / gridW, 0], uSigma: Math.max(sigma, 0.5) }, LIVE);
-          gfx.pass("smooth", flux, { ...grid, uFlux: fluxNext, uStep: [0, 1 / gridH], uSigma: Math.max(sigma, 0.5) }, LIVE);
+          gfx.pass("flux", flux, { ...wetGrid, uState: state, uTension: (flow * gamma) / (6 * cell ** 4), uCap: CAP, uRest: REST, uWet: (flow / cell ** 2) * 900 }, LIVE);
+          gfx.pass("smooth", fluxNext, { ...wetGrid, uFlux: flux, uStep: [1 / gridW, 0], uSigma: Math.max(sigma, 0.5) }, LIVE);
+          gfx.pass("smooth", flux, { ...wetGrid, uFlux: fluxNext, uStep: [0, 1 / gridH], uSigma: Math.max(sigma, 0.5) }, LIVE);
         }
         gfx.pass("apply", stateNext, {
-          ...grid,
+          ...wetGrid,
           ...shock,
           uState: state,
           uFlux: flux,
@@ -3167,6 +3454,7 @@ function createBloodEngine(
 
     gfx.pass("drift", auxNext, {
       ...grid,
+      uNear: near,
       ...shock,
       ...finger1,
       uFrom: film(),
@@ -3268,12 +3556,14 @@ function createBloodEngine(
   }
 
   function draw(moving: boolean) {
-    const grid = { uGrid: [gridW, gridH], uCell: cell };
-    for (const plane of [skin, broad, broadNext, tint]) gfx.wipe(plane);
-    gfx.pass("skin", skin, { ...grid, uState: state, uEmit: emit, uTear: tear, uRest: REST, uTorn: torn ? 1 : 0 }, WET);
-    gfx.pass("broad", broadNext, { ...grid, uImage: state, uFirst: 1, uRest: REST }, WET);
-    gfx.pass("broad", broad, { ...grid, uImage: broadNext, uFirst: 0, uRest: REST }, WET);
-    gfx.pass("tint", tint, { ...grid, uState: state }, WET);
+    const grid = { uGrid: [gridW, gridH], uCell: cell, uNear: near };
+    for (const plane of [lean, mass, skin, broad, broadNext, tint]) gfx.wipe(plane);
+    gfx.pass("lean", lean, { ...grid, uState: state, uTear: tear, uRest: REST, uTorn: torn ? 1 : 0 }, SEEN);
+    gfx.pass("mass", mass, { ...grid, uState: state, uEmit: emit }, SEEN);
+    gfx.pass("skin", skin, { ...grid, uLean: lean, uMass: mass }, SEEN);
+    gfx.pass("broad", broadNext, { ...grid, uImage: state, uFirst: 1, uRest: REST }, SEEN);
+    gfx.pass("broad", broad, { ...grid, uImage: broadNext, uFirst: 0, uRest: REST }, SEEN);
+    gfx.pass("tint", tint, { ...grid, uState: state, uMass: mass }, SEEN);
     const inputs = look();
     const surface = {
       ...inputs,
@@ -3289,19 +3579,23 @@ function createBloodEngine(
       uAux: aux,
       uTear: tear,
       uTorn: torn ? 1 : 0,
+      uEdge: edge,
     };
+    gfx.wipe(edge);
+    gfx.pass("edge", edge, { ...surface, uNear: near }, SEEN);
     if (gfx.fit(grain, 256, 256)) gfx.pass("grain", grain, {});
     if (config.bloom > 0) {
-      gfx.wipe(gleam);
-      gfx.pass("gleam", gleam, surface, WET);
-      gfx.pass("halo", haloNext, { uImage: gleam, uStep: [1 / gridW, 0], uCell: cell });
-      gfx.pass("halo", halo, { uImage: haloNext, uStep: [0, 1 / gridH], uCell: cell });
+      for (const plane of [gleam, haloNext, halo]) gfx.wipe(plane);
+      const uTrim = cell < 3 ? cell * cell * 0.0833 : 0;
+      gfx.pass("gleam", gleam, surface, SEEN);
+      gfx.pass("halo", haloNext, { ...grid, uImage: gleam, uStep: [1 / gridW, 0], uTrim }, SEEN);
+      gfx.pass("halo", halo, { ...grid, uImage: haloNext, uStep: [0, 1 / gridH], uTrim }, SEEN);
     }
     gfx.begin();
     const beating = { uRing: ring, uBulge: bulge };
     const full = native && (moving || covered() || bulge + Math.abs(ring[1]) + Math.abs(ring[3]) > 0.0001);
     if (full) gfx.pass("copy", null, { uPage: covered() ? past : page, uSpan: [width, height], uView: [width, height], ...beating });
-    gfx.pass("light", null, { ...surface, ...beating, uFull: full ? 1 : 0 }, WET);
+    gfx.pass("light", null, { ...surface, ...beating, uFull: full ? 1 : 0 }, SEEN);
     drawBeads(inputs);
     if (tide > 0.0005) {
       const y = lineY();
@@ -3343,7 +3637,6 @@ function createBloodEngine(
 
   let shotX = Number.NaN;
   let shotY = Number.NaN;
-  let slow = 0;
   let settling = 0;
 
   function sync(): boolean {
@@ -3407,7 +3700,8 @@ function createBloodEngine(
       running = false;
       return;
     }
-    const delta = clamp((now - last) / 1000, 0, 1 / 24);
+    const passed = (now - last) / 1000;
+    const delta = clamp(passed, 0, 1 / 24);
     last = now;
     if (!active) {
       running = false;
@@ -3434,12 +3728,7 @@ function createBloodEngine(
       running = false;
       return;
     }
-    slow = delta > 0.026 ? slow + 1 : Math.max(slow - 1, 0);
-    if (slow > 45 && quality > 0.6) {
-      slow = 0;
-      quality -= 0.25;
-      syncSize();
-    }
+    const rescaled = keepPace(passed);
     const lean = clamp(config.follow, 0, 1) * 0.5;
     const wantX = pointer.seen ? (pointer.x / width - 0.5) * lean : 0;
     const wantY = pointer.seen ? (pointer.y / height - 0.5) * lean : 0;
@@ -3453,7 +3742,7 @@ function createBloodEngine(
     shownX = scrollX();
     shownY = scrollY();
     const fresh = sync();
-    debt = Math.min(debt + delta * clamp(config.speed, 0, 3), 10 * STEP);
+    debt = Math.min(debt + delta * clamp(config.speed, 0, 3), 8 * STEP);
     const steps = Math.floor(debt / STEP);
     if (steps > 0) {
       debt -= steps * STEP;
@@ -3463,7 +3752,7 @@ function createBloodEngine(
       const lit = healing > 0 && !turn && config.level <= 0 ? 0 : 1;
       mood += (lit - mood) * (1 - Math.exp(-dt * (lit ? 1.1 : 1.8)));
     }
-    if (steps > 0 || fresh || scrolled || moved) draw(scrolled);
+    if (steps > 0 || fresh || scrolled || moved || rescaled) draw(scrolled);
     if (healing > Math.max(config.heal, 0.3) + 0.9 && fronts.length === 0 && tide <= 0 && config.level <= 0 && !turn) {
       finish();
       running = false;
@@ -3479,6 +3768,8 @@ function createBloodEngine(
   function start() {
     if (destroyed || running || !visible || !active || gfx.state() !== "live") return;
     running = true;
+    laps = [];
+    warm = 0;
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
@@ -3928,7 +4219,7 @@ function assemble(code: string) {
   }
   const planes = [...new Set(Array.from(code.matchAll(/[^.\w](u[A-Z]\w*)/g), (match) => match[1]))];
   const typeOf = (width: number) => (width > 4 ? `array<vec4f, ${width / 4}>` : width > 1 ? `vec${width}f` : "f32");
-  const text = `struct Values {
+  const text = `${code.includes("fwidth") ? "diagnostic(off, derivative_uniformity);\n\n" : ""}struct Values {
 ${fields.map(({ name, width }) => `  ${name}: ${typeOf(width)},`).join("\n")}
 }
 
@@ -3943,9 +4234,9 @@ ${READ}${code}`;
 
 const FORMATS: Record<PlaneFormat, GPUTextureFormat> = { full: "rgba32float", half: "rgba16float", byte: "rgba8unorm" };
 const WRITES: Record<PlaneFormat | "screen", string[]> = {
-  full: ["shift", "apply", "drip", "finger", "melt"],
-  half: ["depth", "shift", "soft", "ink", "feather", "flux", "smooth", "bank", "drift", "tear", "skin", "broad", "tint", "gleam", "halo", "wave", "emit", "trail"],
-  byte: ["tiles", "grow", "grain"],
+  full: ["shift", "regrid", "apply", "drip", "finger", "melt"],
+  half: ["depth", "shift", "regrid", "soft", "ink", "feather", "flux", "smooth", "bank", "drift", "tear", "lean", "mass", "skin", "edge", "broad", "tint", "gleam", "halo", "wave", "emit", "trail"],
+  byte: ["scout", "near", "tiles", "grow", "grain"],
   screen: ["copy", "light", "bead", "lake", "film"],
 };
 const NOTHING: Quad = [0, 0, 0, 0];
@@ -4267,7 +4558,7 @@ function createGpu(output: HTMLCanvasElement, ready: () => void): Gfx | null {
       }
       if (!tiles) return;
       const grid = inputs.uGrid as number[];
-      record(name, to as GpuPlane | null, { ...inputs, uTiles: tiles, uTileUv: [TILE / grid[0], TILE / grid[1]], uPick: pick }, 6, tiles.width * tiles.height, 0);
+      record(name, to as GpuPlane | null, { ...inputs, uTiles: tiles, uTileUv: [TILE / grid[0], TILE / grid[1]], uPick: pick }, 6 * tiles.width * tiles.height, 1, 0);
     },
     quads(name, to, data, count, inputs) {
       if (count === 0 || state !== "live") return;
@@ -4279,7 +4570,8 @@ function createGpu(output: HTMLCanvasElement, ready: () => void): Gfx | null {
         first = boxed / QUAD;
         boxed += size;
       }
-      record(name, to as GpuPlane | null, inputs, 6, count, first);
+      if (data) record(name, to as GpuPlane | null, inputs, 6, count, first);
+      else record(name, to as GpuPlane | null, inputs, 6 * count, 1, 0);
     },
     end: flush,
     destroy() {

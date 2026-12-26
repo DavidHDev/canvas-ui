@@ -351,6 +351,14 @@ float noise(vec2 p) {
 }
 `;
 
+const NEAR = `
+uniform sampler2D uNear;
+
+vec4 nearAt(ivec2 p) {
+  return texelFetch(uNear, p / 4, 0);
+}
+`;
+
 const SITES = `
 uniform vec2 uBase;
 uniform vec2 uFrom;
@@ -448,6 +456,22 @@ void main() {
 }
 `;
 
+const REGRID_FRAG = `
+uniform sampler2D uImage;
+uniform vec2 uMove;
+uniform float uScale;
+
+void main() {
+  ivec2 lim = textureSize(uImage, 0) - 1;
+  vec2 g = gl_FragCoord.xy * uScale + uMove - 0.5;
+  ivec2 p = ivec2(floor(g));
+  vec2 f = g - floor(g);
+  vec4 top = mix(texelFetch(uImage, clamp(p, ivec2(0), lim), 0), texelFetch(uImage, clamp(p + ivec2(1, 0), ivec2(0), lim), 0), f.x);
+  vec4 low = mix(texelFetch(uImage, clamp(p + ivec2(0, 1), ivec2(0), lim), 0), texelFetch(uImage, clamp(p + 1, ivec2(0), lim), 0), f.x);
+  outColor = mix(top, low, f.y);
+}
+`;
+
 const SHIFT_FRAG = `
 uniform sampler2D uImage;
 uniform vec2 uMove;
@@ -540,7 +564,7 @@ void main() {
 }
 `;
 
-const FLUX_FRAG = `
+const FLUX_FRAG = `${NEAR}
 uniform sampler2D uState;
 uniform float uTension;
 uniform float uCap;
@@ -564,6 +588,10 @@ float ease(float a, float b) {
 
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  if (nearAt(p).r < 0.5) {
+    outColor = vec4(0.0);
+    return;
+  }
   ivec2 lim = textureSize(uState, 0) - 1;
   vec4 c = at(p);
   vec4 e = at(p + ivec2(1, 0));
@@ -589,7 +617,7 @@ void main() {
 }
 `;
 
-const SMOOTH_FRAG = `
+const SMOOTH_FRAG = `${NEAR}
 uniform sampler2D uFlux;
 uniform vec2 uStep;
 uniform float uSigma;
@@ -600,6 +628,11 @@ float bell(float x, float reach) {
 }
 
 void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (nearAt(p).r < 0.5) {
+    outColor = vec4(0.0);
+    return;
+  }
   float reach = ceil(uSigma * 3.6);
   vec2 sum = texture(uFlux, vUv).rg;
   float total = 1.0;
@@ -645,6 +678,7 @@ uniform float uCell;
 uniform float uHold;
 uniform float uVein;
 ${NOISE}
+${NEAR}
 float vein(vec2 a) {
   return noise(vec2(a.x * 0.040 + 1.7 * noise(a * 0.011), a.y * 0.0052)) + 0.5 * noise(vec2(a.x * 0.105 + 9.0, a.y * 0.013));
 }
@@ -655,6 +689,10 @@ float at(ivec2 p) {
 
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  if (nearAt(p).b < 0.5) {
+    outColor = vec4(0.0);
+    return;
+  }
   float e = at(p + ivec2(1, 0));
   float w = at(p - ivec2(1, 0));
   float d = at(p + ivec2(0, 1));
@@ -696,7 +734,7 @@ uniform float uSlip;
 uniform float uCell;
 uniform float uStir;
 uniform vec2 uFall;
-${STIR}
+${NEAR}${STIR}
 vec4 at(ivec2 p) {
   return texelFetch(uState, clamp(p, ivec2(0), textureSize(uState, 0) - 1), 0);
 }
@@ -734,6 +772,10 @@ void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   ivec2 lim = textureSize(uState, 0) - 1;
   vec4 s = texelFetch(uState, p, 0);
+  if (nearAt(p).b < 0.5) {
+    outColor = s;
+    return;
+  }
   float h = s.r;
   vec2 q = texelFetch(uFlux, p, 0).rg;
   float qw = texelFetch(uFlux, max(p - ivec2(1, 0), ivec2(0)), 0).r;
@@ -1036,13 +1078,14 @@ uniform float uStir;
 uniform float uDry;
 uniform vec2 uFrom;
 uniform vec2 uDown;
-${NOISE}${STIR}${SWEEP}
+${NEAR}${NOISE}${STIR}${SWEEP}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
   ivec2 lim = textureSize(uState, 0) - 1;
   vec2 speed = vec2(0.0);
   float wet = texelFetch(uState, p, 0).b;
-  for (int j = -1; j <= 1; j++) {
+  bool wetted = nearAt(p).b > 0.5;
+  for (int j = -1; wetted && j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       ivec2 q = clamp(p + ivec2(i, j) * 2, ivec2(0), lim);
       float x = max(texelFetch(uState, q, 0).r - uRest * 1.02, 0.0);
@@ -1138,11 +1181,12 @@ void main() {
 }
 `;
 
-const TILES_FRAG = `
+const SCOUT_FRAG = `
 uniform sampler2D uState;
 uniform sampler2D uAux;
 uniform sampler2D uEmit;
 uniform sampler2D uTear;
+uniform sampler2D uZone;
 uniform float uRest;
 uniform float uCell;
 uniform float uTorn;
@@ -1151,36 +1195,86 @@ uniform vec4 uBrush;
 uniform vec4 uTouch;
 
 void main() {
-  ivec2 corner = ivec2(gl_FragCoord.xy) * 16;
-  ivec2 size = textureSize(uState, 0);
-  float live = 0.0;
-  float shown = 0.0;
-  vec2 middle = (floor(gl_FragCoord.xy) + 0.5) * 16.0 * uCell;
+  ivec2 corner = ivec2(gl_FragCoord.xy) * 4;
+  ivec2 lim = textureSize(uState, 0) - 1;
+  vec2 middle = (floor(gl_FragCoord.xy) + 0.5) * 4.0 * uCell;
+  float front = 0.0;
   for (int i = 0; i < 8; i++) {
-    if (uFronts[i].z > 0.0 && length(middle - uFronts[i].xy) < uFronts[i].z + 80.0 + 12.0 * uCell) live = 1.0;
+    if (uFronts[i].z > 0.0 && length(middle - uFronts[i].xy) < uFronts[i].z + 80.0 + 4.0 * uCell) front = 1.0;
   }
+  float live = 0.0;
   if (uTouch.y > 0.0) {
     vec2 along = uBrush.zw - uBrush.xy;
     float t = clamp(dot(middle - uBrush.xy, along) / max(dot(along, along), 0.0001), 0.0, 1.0);
-    if (length(middle - uBrush.xy - along * t) < uTouch.x + 12.0 * uCell) live = 1.0;
+    if (length(middle - uBrush.xy - along * t) < uTouch.x + 4.0 * uCell) live = 1.0;
   }
-  for (int j = 0; j < 16; j++) {
-    for (int i = 0; i < 16; i++) {
-      ivec2 q = corner + ivec2(i, j);
-      if (q.x < size.x && q.y < size.y) {
-        vec4 s = texelFetch(uState, q, 0);
-        vec4 e = texelFetch(uEmit, q, 0);
-        vec4 a = texelFetch(uAux, q, 0);
-        if (abs(s.r - uRest) > uRest * 0.12 || e.r + e.g + e.b > 0.0) live = 1.0;
-        if (s.g < 1.0 || s.b > 0.0 || s.a > 0.0 || a.b > 0.0 || abs(a.r) + abs(a.g) > 0.0) shown = 1.0;
-        if (uTorn > 0.5) {
-          vec4 tear = texelFetch(uTear, q, 0);
-          if (tear.r > -2.0 || abs(tear.g) + abs(tear.b) > 0.12) shown = 1.0;
-        }
+  float most = 0.0;
+  float fed = 0.0;
+  float coat = 0.0;
+  float marks = 0.0;
+  float past = 0.0;
+  for (int j = 0; j < 4; j++) {
+    for (int i = 0; i < 4; i++) {
+      ivec2 q = min(corner + ivec2(i, j), lim);
+      vec4 s = texelFetch(uState, q, 0);
+      most = max(most, abs(s.r - uRest));
+      coat = max(coat, s.a);
+      past = max(past, s.b);
+      marks = max(marks, 1.0 - s.g);
+      if (s.b > 0.0) marks = max(marks, step(0.2, texelFetch(uZone, ivec2((vec2(q) + 0.5) * uCell), 0).g));
+      if (uTorn > 0.5) {
+        vec4 tear = texelFetch(uTear, q, 0);
+        if (tear.r > -2.0 || abs(tear.g) + abs(tear.b) > 0.12) marks = 1.0;
+        if (max(tear.r, tear.a) > -2.0) coat = 1.0;
       }
     }
   }
-  outColor = vec4(max(live, shown), max(live, shown), live, 1.0);
+  for (int j = 0; j < 2; j++) {
+    for (int i = 0; i < 2; i++) {
+      vec2 at = (vec2(corner) + 1.0 + 2.0 * vec2(float(i), float(j))) / vec2(lim + 1);
+      vec4 e = texture(uEmit, at);
+      vec4 a = texture(uAux, at);
+      fed = max(fed, e.r + e.g + e.b);
+      past = max(past, a.b + abs(a.r) + abs(a.g));
+    }
+  }
+  live = max(live, max(step(uRest * (front > 0.5 ? 0.02 : 0.12), most), step(0.000001, fed)));
+  float wet = max(live, max(step(uRest * 0.03, most), step(0.000001, coat)));
+  marks = step(0.000001, marks);
+  outColor = vec4(max(max(wet, marks), max(front, step(0.000001, past))), marks, live, wet);
+}
+`;
+
+const NEAR_FRAG = `
+uniform sampler2D uImage;
+
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  ivec2 lim = textureSize(uImage, 0) - 1;
+  vec4 most = vec4(0.0);
+  for (int j = -2; j <= 2; j++) {
+    for (int i = -2; i <= 2; i++) {
+      vec4 s = texelFetch(uImage, clamp(p + ivec2(i, j), ivec2(0), lim), 0);
+      most = max(most, vec4(s.a, max(abs(i), abs(j)) < 2 ? vec3(s.g, s.a, 0.0) : vec3(0.0)));
+    }
+  }
+  outColor = most;
+}
+`;
+
+const TILES_FRAG = `
+uniform sampler2D uImage;
+
+void main() {
+  ivec2 corner = ivec2(gl_FragCoord.xy) * 4;
+  ivec2 lim = textureSize(uImage, 0) - 1;
+  vec4 most = vec4(0.0);
+  for (int j = 0; j < 4; j++) {
+    for (int i = 0; i < 4; i++) {
+      most = max(most, texelFetch(uImage, min(corner + ivec2(i, j), lim), 0));
+    }
+  }
+  outColor = most;
 }
 `;
 
@@ -1200,17 +1294,70 @@ void main() {
 }
 `;
 
-const SKIN_FRAG = `
+const LEAN_FRAG = `
 uniform sampler2D uState;
-uniform sampler2D uEmit;
 uniform sampler2D uTear;
-uniform float uCell;
 uniform float uRest;
 uniform float uTorn;
-
+${NEAR}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  if (nearAt(p).b < 0.5) {
+    outColor = vec4(0.0);
+    return;
+  }
   ivec2 lim = textureSize(uState, 0) - 1;
+  vec4 sum = vec4(0.0);
+  for (int i = -3; i <= 3; i++) {
+    float x = float(i);
+    ivec2 q = clamp(p + ivec2(i, 0), ivec2(0), lim);
+    vec4 s = texelFetch(uState, q, 0);
+    if (uTorn > 0.5 && texelFetch(uTear, q, 0).r >= 0.5) continue;
+    float k = exp(-x * x / 5.2) * smoothstep(0.25, 0.7, s.a);
+    sum += k * vec4(1.0, x, vec2(1.0, x) * (s.r - uRest));
+  }
+  outColor = sum;
+}
+`;
+
+const MASS_FRAG = `
+uniform sampler2D uState;
+uniform sampler2D uEmit;
+${NEAR}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (nearAt(p).b < 0.5) {
+    outColor = vec4(0.0);
+    return;
+  }
+  ivec2 lim = textureSize(uState, 0) - 1;
+  vec3 sum = vec3(0.0);
+  float mass = 0.0;
+  for (int i = -3; i <= 3; i++) {
+    float x = float(i);
+    ivec2 q = clamp(p + ivec2(i, 0), ivec2(0), lim);
+    float a = texelFetch(uState, q, 0).a;
+    float k = exp(-x * x * 0.5);
+    sum.x += k * max(a, texelFetch(uEmit, q, 0).g);
+    mass += k;
+    if (abs(i) < 3) sum.yz += k * vec2(1.0, x) * a;
+  }
+  outColor = vec4(sum.x / mass, sum.yz, 0.0);
+}
+`;
+
+const SKIN_FRAG = `
+uniform sampler2D uLean;
+uniform sampler2D uMass;
+uniform float uCell;
+${NEAR}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  if (nearAt(p).b < 0.5) {
+    outColor = vec4(0.0);
+    return;
+  }
+  ivec2 lim = textureSize(uLean, 0) - 1;
   float sum = 0.0;
   float total = 0.0001;
   float coat = 0.0;
@@ -1218,22 +1365,17 @@ void main() {
   vec2 slope = vec2(0.0);
   vec2 centre = vec2(0.0);
   for (int j = -3; j <= 3; j++) {
-    for (int i = -3; i <= 3; i++) {
-      vec2 v = vec2(float(i), float(j));
-      ivec2 q = clamp(p + ivec2(i, j), ivec2(0), lim);
-      vec4 s = texelFetch(uState, q, 0);
-      float r = dot(v, v);
-      float near = exp(-r * 0.5);
-      coat += near * max(s.a, texelFetch(uEmit, q, 0).g);
-      mass += near;
-      if (uTorn < 0.5 || texelFetch(uTear, q, 0).r < 0.5) {
-        float k = exp(-r / 5.2) * smoothstep(0.25, 0.7, s.a);
-        total += k;
-        centre += k * v;
-        sum += k * (s.r - uRest);
-        slope += k * v * (s.r - uRest);
-      }
-    }
+    float y = float(j);
+    ivec2 q = clamp(p + ivec2(0, j), ivec2(0), lim);
+    vec4 s = texelFetch(uLean, q, 0);
+    float k = exp(-y * y / 5.2);
+    float near = exp(-y * y * 0.5);
+    coat += near * texelFetch(uMass, q, 0).r;
+    mass += near;
+    total += k * s.r;
+    centre += k * vec2(s.g, y * s.r);
+    sum += k * s.b;
+    slope += k * vec2(s.a, y * s.b);
   }
   sum /= total;
   outColor = vec4(max(sum, 0.0), (slope - sum * centre) / (total * uCell * 1.35), coat / mass);
@@ -1245,9 +1387,13 @@ uniform sampler2D uImage;
 uniform float uFirst;
 uniform float uRest;
 uniform float uCell;
-
+${NEAR}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  if (nearAt(p).r < 0.5) {
+    outColor = vec4(0.0);
+    return;
+  }
   ivec2 lim = textureSize(uImage, 0) - 1;
   float wide = 5.4 / uCell;
   vec4 sum = vec4(0.0);
@@ -1267,25 +1413,32 @@ void main() {
 
 const TINT_FRAG = `
 uniform sampler2D uState;
+uniform sampler2D uMass;
 uniform float uCell;
-
+${NEAR}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  vec4 near = nearAt(p);
+  if (max(near.g, near.b) < 0.5) {
+    outColor = vec4(1.0, 0.0, 0.0, 0.0);
+    return;
+  }
   ivec2 lim = textureSize(uState, 0) - 1;
   vec2 sum = vec2(0.0);
   vec2 slope = vec2(0.0);
   float total = 0.0;
   for (int j = -2; j <= 2; j++) {
-    for (int i = -2; i <= 2; i++) {
-      vec2 v = vec2(float(i), float(j));
-      vec4 s = texelFetch(uState, clamp(p + ivec2(i, j), ivec2(0), lim), 0);
-      float k = exp(-dot(v, v) * 0.5);
-      slope += k * v * s.a;
-      total += k;
-      if (abs(i) < 2 && abs(j) < 2) sum += (i == 0 ? 2.0 : 1.0) * (j == 0 ? 2.0 : 1.0) * s.gb;
+    float y = float(j);
+    float k = exp(-y * y * 0.5);
+    vec2 s = texelFetch(uMass, clamp(p + ivec2(0, j), ivec2(0), lim), 0).gb;
+    slope += k * vec2(s.y, y * s.x);
+    total += k;
+    if (abs(j) > 1) continue;
+    for (int i = -1; i <= 1; i++) {
+      sum += (i == 0 ? 2.0 : 1.0) * (j == 0 ? 2.0 : 1.0) * texelFetch(uState, clamp(p + ivec2(i, j), ivec2(0), lim), 0).gb;
     }
   }
-  outColor = vec4(sum / 16.0, slope / (total * uCell));
+  outColor = vec4(sum / 16.0, slope / (total * total * uCell));
 }
 `;
 
@@ -1405,7 +1558,12 @@ uniform float uBody;
 uniform float uHide;
 uniform vec2 uSlide;
 ${TONES}${MATTER}
-vec4 spline(sampler2D image, vec2 g) {
+struct Taps {
+  vec4 at;
+  vec4 share;
+};
+
+Taps tapsAt(vec2 g) {
   vec2 x = g - 0.5;
   vec2 i = floor(x);
   vec2 f = x - i;
@@ -1417,9 +1575,17 @@ vec4 spline(sampler2D image, vec2 g) {
   vec2 g1 = 1.0 - g0;
   vec2 a = (w1 / g0 - 0.5 + i) / uGrid;
   vec2 b = (f3 / 6.0 / g1 + 1.5 + i) / uGrid;
-  vec4 top = texture(image, a) * g0.x + texture(image, vec2(b.x, a.y)) * g1.x;
-  vec4 low = texture(image, vec2(a.x, b.y)) * g0.x + texture(image, b) * g1.x;
-  return top * g0.y + low * g1.y;
+  return Taps(vec4(a, b), vec4(g0, g1));
+}
+
+vec4 blend(sampler2D image, Taps t) {
+  vec4 top = texture(image, t.at.xy) * t.share.x + texture(image, t.at.zy) * t.share.z;
+  vec4 low = texture(image, t.at.xw) * t.share.x + texture(image, t.at.zw) * t.share.z;
+  return top * t.share.y + low * t.share.w;
+}
+
+vec4 spline(sampler2D image, vec2 g) {
+  return blend(image, tapsAt(g));
 }
 
 float brim(float m) {
@@ -1446,8 +1612,11 @@ vec2 rill(vec2 p) {
 
 float heightAt(vec2 p) {
   vec4 s = texture(uSkin, (p + uSlide) / uSpan);
-  vec4 w = texture(uBroad, (p + uSlide) / uSpan);
-  float x = (s.r + uDome * swell(w.r).x * smoothstep(0.0, 1.6, w.a)) * brim((s.a - 0.5) * uBrim);
+  float x = 0.0;
+  if (s.a > 0.5) {
+    vec4 w = texture(uBroad, (p + uSlide) / uSpan);
+    x = (s.r + uDome * swell(w.r).x * smoothstep(0.0, 1.6, w.a)) * brim((s.a - 0.5) * uBrim);
+  }
   if (uTorn > 0.5) x = max(x, texture(uTear, p / uSpan).a);
   return uTall * x;
 }
@@ -1468,19 +1637,50 @@ vec2 ripple(vec2 lane) {
 }
 `;
 
+const EDGE_FRAG = `${SURFACE}${NEAR}
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy);
+  vec4 near = nearAt(q);
+  if (max(near.g, near.b) < 0.5) {
+    outColor = vec4(0.0);
+    return;
+  }
+  vec2 p = gl_FragCoord.xy * uCell - uSlide;
+  float shadow = 0.0;
+  float total = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = 0; i < 3; i++) {
+      float f = (float(i) + 0.4) / 3.0;
+      float weight = 1.0 - f * 0.7;
+      vec2 aside = vec2(-SUN.y, SUN.x) * float(j) * (0.8 + 4.0 * f);
+      shadow += weight * min(heightAt(p + SUN * (0.6 + 9.0 * f) + aside), 5.0);
+      total += weight;
+    }
+  }
+  shadow /= total;
+  float seen = max(near.g, max(step(0.1, texelFetch(uSkin, q, 0).a), step(0.02, shadow)));
+  outColor = vec4(seen, shadow, 0.0, 0.0);
+}
+`;
+
 const LIGHT_FRAG = `${SURFACE}${BEAT}
+uniform sampler2D uEdge;
+
 void main() {
   vec2 p = vUv * uSpan;
+  vec4 edge = texture(uEdge, vUv + uSlide / uSpan);
+  if (edge.r <= 0.0) discard;
   vec2 at = p + uShift;
   vec2 film = p + uSlide;
   vec2 mark = film + uFrom;
   vec2 lane = vec2(dot(mark, vec2(uDown.y, -uDown.x)), dot(mark, uDown));
-  vec4 skin = spline(uSkin, film / uCell);
-  vec4 tint = spline(uTint, film / uCell);
-  vec4 aux = spline(uAux, p / uCell);
-  vec4 wide = spline(uBroad, film / uCell);
+  Taps taps = tapsAt(film / uCell);
+  vec4 skin = blend(uSkin, taps);
+  vec4 tint = blend(uTint, taps);
+  vec4 aux = texture(uAux, vUv);
+  vec4 wide = blend(uBroad, taps);
   float coat = skin.a;
-  coat += ((noise(mark * 0.23) - 0.5) * 0.10 + (noise(mark * 0.075 + 5.0) - 0.5) * 0.24) * uRough * 4.0 * coat * max(1.0 - coat, 0.0);
+  if (coat * (1.0 - coat) > 0.001) coat += ((noise(mark * 0.23) - 0.5) * 0.10 + (noise(mark * 0.075 + 5.0) - 0.5) * 0.24) * uRough * 4.0 * coat * max(1.0 - coat, 0.0);
   float bare = clamp(aux.a, 0.0, 1.0);
   vec2 out2 = -tint.ba / max(length(tint.ba), 0.0001);
   float lower = clamp(dot(out2, uDown) * 0.5 + 0.5, 0.0, 1.0);
@@ -1516,7 +1716,7 @@ void main() {
   }
   vec2 slope = uTall * g;
   slope *= min(1.0, 1.9 / max(length(slope), 0.001));
-  vec2 wave = ripple(lane);
+  vec2 wave = m > 0.0 ? ripple(lane) : vec2(0.0);
   float liquid = smoothstep(0.1, 1.4, wide.a);
   vec2 surface = slope + wave * uSwell * mix(0.5, 1.0, liquid) * smoothstep(0.0, 0.8, m);
   vec2 seat = mirror(at, surface);
@@ -1526,21 +1726,8 @@ void main() {
     outColor = vec4(0.0);
     return;
   }
-  float shadow = 0.0;
-  if (cover < 1.0) {
-    float total = 0.0;
-    for (int j = -1; j <= 1; j++) {
-      for (int i = 0; i < 3; i++) {
-        float f = (float(i) + 0.4) / 3.0;
-        float weight = 1.0 - f * 0.7;
-        vec2 aside = vec2(-SUN.y, SUN.x) * float(j) * (0.8 + 4.0 * f);
-        shadow += weight * min(heightAt(p + SUN * (0.6 + 9.0 * f) + aside), 5.0);
-        total += weight;
-      }
-    }
-    shadow = smoothstep(0.0, 3.4, shadow / total);
-  }
-  float still = max(max(cover, 1.0 - tint.r), max(shadow * (1.0 - cover), tint.g * step(0.25, texture(uZone, vUv).g))) + dot(abs(drift) + abs(pull), vec2(1.0)) + step(-1.0, open);
+  float shadow = smoothstep(0.0, 3.4, edge.g);
+  float still = max(max(cover, 1.0 - tint.r), max(shadow * (1.0 - cover), tint.g * step(0.25, texture(uZone, vUv).g))) + dot(abs(pull), vec2(1.0)) + step(-1.0, open);
   vec2 moved = beatAt(at);
   vec2 here = at + moved;
   if (still < 0.002) {
@@ -1594,7 +1781,7 @@ void main() {
     float d = body * uThick / sqrt(1.0 - (1.0 - up * up) / 1.85) + residue;
     float hide = 1.0 - exp(-d / uHide);
     if (open < 0.0) {
-      vec3 soft = spline(uSoft, (from - uShift) / uCell).rgb;
+      vec3 soft = texture(uSoft, origin).rgb;
       if (picture > 0.0) soft = mix(soft, mix(pale(soft), soft, smoothstep(0.0, 1.0, left)), picture);
       vec3 inked = text * (under - paper) * exp(-d / (uHide * 2.6)) * mix(1.0, 0.5, uDark);
       vec3 base = mix(under, soft, smoothstep(0.02, 0.09, d) * (1.0 - text));
@@ -1650,10 +1837,11 @@ const HALO_FRAG = `
 uniform sampler2D uImage;
 uniform vec2 uStep;
 uniform float uCell;
+uniform float uTrim;
 
 void main() {
-  vec2 near = uStep * 1.4 / uCell;
-  vec2 wide = uStep * 5.2 / uCell;
+  vec2 near = uStep * sqrt(1.96 - uTrim) / uCell;
+  vec2 wide = uStep * sqrt(27.04 - uTrim) / uCell;
   vec2 sum = vec2(0.0);
   float total = 0.0;
   for (int i = -7; i <= 7; i++) {
@@ -1897,9 +2085,12 @@ uniform float uBand;
 ${NOISE}${SITES}
 void main() {
   ivec2 size = textureSize(uDrips, 0);
-  ivec2 id = ivec2(gl_InstanceID % size.x, gl_InstanceID / size.x);
+  int drop = gl_VertexID / 6;
+  int k = gl_VertexID % 6;
+  k = k > 2 ? k - 2 : k;
+  ivec2 id = ivec2(drop % size.x, drop / size.x);
   vec4 d = texelFetch(uDrips, id, 0);
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1)) * 2.0 - 1.0;
+  vec2 corner = vec2(float(k & 1), float(k >> 1)) * 2.0 - 1.0;
   float trail = d.w * uDt;
   float halfWide = d.z * 1.75 + uBand * 0.5 + 1.0;
   vec2 q = vec2(corner.x * halfWide, corner.y > 0.0 ? halfWide : -halfWide - trail);
@@ -1967,6 +2158,7 @@ const SHADERS = {
   depth: DEPTH_FRAG,
   copy: COPY_FRAG,
   shift: SHIFT_FRAG,
+  regrid: REGRID_FRAG,
   soft: SOFT_FRAG,
   ink: INK_FRAG,
   feather: FEATHER_FRAG,
@@ -1979,8 +2171,13 @@ const SHADERS = {
   melt: MELT_FRAG,
   drift: DRIFT_FRAG,
   tear: TEAR_FRAG,
+  scout: SCOUT_FRAG,
+  near: NEAR_FRAG,
+  edge: EDGE_FRAG,
   tiles: TILES_FRAG,
   grow: GROW_FRAG,
+  lean: LEAN_FRAG,
+  mass: MASS_FRAG,
   skin: SKIN_FRAG,
   broad: BROAD_FRAG,
   tint: TINT_FRAG,
@@ -1998,7 +2195,7 @@ const QUADS = { emit: EMIT_FRAG, bead: BEAD_FRAG, trail: TRAIL_FRAG };
 type ShaderName = keyof typeof SHADERS;
 type QuadName = keyof typeof QUADS;
 
-const TILED = new Set<ShaderName>(["bank", "flux", "smooth", "apply", "melt", "drift", "skin", "broad", "tint", "light", "gleam"]);
+const TILED = new Set<ShaderName>(["bank", "flux", "smooth", "apply", "melt", "drift", "lean", "mass", "skin", "broad", "tint", "light", "gleam", "halo", "edge"]);
 
 const PICTURES = "img, video, picture, canvas, [data-blood-picture]";
 const KEEP_NATIVE =
@@ -2180,8 +2377,10 @@ function createBloodEngine(
   let fingerNext = gfx.plane({ format: "full" });
   let drips = gfx.plane({ format: "full" });
   let dripsNext = gfx.plane({ format: "full" });
-  const emit = gfx.plane({ format: "half" });
+  const emit = gfx.plane({ format: "half", smooth: true });
   const tear = gfx.plane({ format: "half", smooth: true, clear: [-64, 0, 0, -64] });
+  const lean = gfx.plane({ format: "half" });
+  const mass = gfx.plane({ format: "half" });
   const skin = gfx.plane({ format: "half", smooth: true });
   const tint = gfx.plane({ format: "half", smooth: true, clear: [1, 0, 0, 0] });
   const broad = gfx.plane({ format: "half", smooth: true });
@@ -2192,10 +2391,14 @@ function createBloodEngine(
   const grain = gfx.plane({ format: "byte", smooth: true, tile: true });
   let pool = gfx.plane({ format: "half", smooth: true });
   let poolNext = gfx.plane({ format: "half", smooth: true });
+  const scout = gfx.plane({ format: "byte" });
+  const near = gfx.plane({ format: "byte" });
+  const edge = gfx.plane({ format: "half", smooth: true });
   const tilesRaw = gfx.plane({ format: "byte" });
   const tiles = gfx.plane({ format: "byte" });
   const LIVE: Quad = [0, 0, 1, 0];
   const WET: Quad = [1, 0, 0, 0];
+  const SEEN: Quad = [0, 1, 0, 1];
 
   let width = 1;
   let height = 1;
@@ -2216,6 +2419,14 @@ function createBloodEngine(
   let dark = false;
   let pastDark = false;
   let quality = 1;
+  let laps: number[] = [];
+  let warm = 0;
+  let before = 0;
+  let held = 1;
+  let stuck = 0;
+  let good = 0;
+  let climbing = false;
+  let tuned = false;
 
   function syncDirection() {
     const angle = (config.direction * Math.PI) / 180;
@@ -2225,12 +2436,101 @@ function createBloodEngine(
     if (Math.abs(downY) < 0.0001) downY = 0;
   }
 
+  function rescale() {
+    dpr = gfx.ratio() * Math.max(quality, 0.7 / clamp(gfx.ratio(), 1, 1.4));
+    gfx.resize(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
+  }
+
+  function gridOf(): [number, number, number] {
+    const size = Math.min(clamp(Math.sqrt((width * height) / CELL_BUDGET), 2, 5) / quality, 6);
+    return [size, Math.ceil(width / size) + 1, Math.ceil((height + (width < 900 ? 140 : 0)) / size) + 1];
+  }
+
+  function regrid() {
+    const [size, w, h] = gridOf();
+    if (size === cell) return;
+    const scale = size / cell;
+    const x = Math.floor(scrollX() / size);
+    const y = Math.floor(scrollY() / size);
+    const move = [x * scale - originX, y * scale - originY];
+    gfx.fit(stateNext, w, h);
+    gfx.pass("regrid", stateNext, { uImage: state, uMove: move, uScale: scale });
+    [state, stateNext] = [stateNext, state];
+    gfx.fit(auxNext, w, h);
+    gfx.pass("regrid", auxNext, { uImage: aux, uMove: move, uScale: scale });
+    [aux, auxNext] = [auxNext, aux];
+    filmX = x + (filmX - originX) / scale;
+    filmY = y + (filmY - originY) / scale;
+    originX = x;
+    originY = y;
+    cell = size;
+    gridW = w;
+    gridH = h;
+    const nextX = Math.floor((filmX * cell) / SITE);
+    const nextY = Math.floor((filmY * cell) / SITE);
+    gfx.fit(dripsNext, Math.ceil((gridW * cell) / SITE) + 1, Math.ceil((gridH * cell) / SITE) + 1);
+    gfx.pass("shift", dripsNext, { uImage: drips, uMove: [nextX - siteX, nextY - siteY], uBlank: [0, 0, 0, 0], uStays: [0, 0, 0, 0] });
+    [drips, dripsNext] = [dripsNext, drips];
+    siteX = nextX;
+    siteY = nextY;
+    fitPlanes();
+    layoutDirty = true;
+    scannedAt = -10;
+    debt = Math.max(debt, STEP);
+  }
+
+  function keepPace(delta: number): boolean {
+    if (tuned || delta > 1 || config.speed <= 0 || ++warm < 6) return false;
+    laps.push(delta);
+    const spent = laps.reduce((sum, lap) => sum + lap, 0);
+    if (spent < 0.6 || (laps.length < 15 && spent < 1.5) || laps.length < 5) return false;
+    const pace = laps.sort((a, b) => a - b)[laps.length >> 1];
+    const last = quality;
+    laps = [];
+    warm = 0;
+    if (pace <= 1 / 54) {
+      before = stuck = 0;
+      climbing = false;
+      if (quality < 1 && ++good >= 6) {
+        good = 0;
+        held = quality;
+        climbing = true;
+        quality = Math.min(quality / 0.8, 1);
+      }
+    } else if (climbing) {
+      quality = held;
+      tuned = true;
+    } else {
+      good = 0;
+      if (before > 0 && pace > before * 0.94) stuck++;
+      else {
+        stuck = 0;
+        held = quality;
+      }
+      before = pace;
+      if (stuck > 1 || (stuck > 0 && quality <= 0.5)) {
+        quality = held;
+        tuned = true;
+      } else quality = Math.max(quality * clamp(Math.sqrt(1 / 60 / pace), 0.6, 0.85), 0.5);
+    }
+    if (quality === last) return false;
+    rescale();
+    regrid();
+    return true;
+  }
+
   function syncSize() {
     if (destroyed) return;
-    width = Math.max(output.clientWidth, 1);
-    height = Math.max(output.clientHeight, 1);
-    dpr = gfx.ratio() * quality;
-    gfx.resize(Math.max(1, Math.round(width * dpr)), Math.max(1, Math.round(height * dpr)));
+    const wide = Math.max(output.clientWidth, 1);
+    const tall = Math.max(output.clientHeight, 1);
+    if (wide !== width || Math.abs(tall - height) > 150) {
+      quality = held = 1;
+      before = stuck = good = 0;
+      climbing = tuned = false;
+    }
+    width = wide;
+    height = tall;
+    rescale();
     if (native) {
       const ratio = gfx.ratio();
       const w = Math.max(1, Math.round(source!.clientWidth * ratio));
@@ -2241,9 +2541,7 @@ function createBloodEngine(
       }
       paintable!.requestPaint!();
     }
-    const size = clamp(Math.sqrt((width * height) / CELL_BUDGET), 2, 5);
-    const w = Math.ceil(width / size) + 1;
-    const h = Math.ceil((height + (width < 900 ? 140 : 0)) / size) + 1;
+    const [size, w, h] = gridOf();
     const fits = size === cell && w === gridW && gridH * cell >= height && Math.abs(h - gridH) * cell < 150;
     if (!fits) {
       cell = size;
@@ -2255,12 +2553,15 @@ function createBloodEngine(
   }
 
   function fitPlanes() {
-    for (const plane of [state, stateNext, aux, auxNext, ink, stencil, feather, soft, flux, fluxNext, bank, emit, tear, skin, tint, broad, broadNext, gleam, halo, haloNext]) {
+    for (const plane of [state, stateNext, aux, auxNext, ink, stencil, feather, soft, flux, fluxNext, bank, emit, tear, skin, tint, broad, broadNext, gleam, edge, lean, mass]) {
       gfx.fit(plane, gridW, gridH);
     }
     for (const plane of [drips, dripsNext]) {
       gfx.fit(plane, Math.ceil((gridW * cell) / SITE) + 1, Math.ceil((gridH * cell) / SITE) + 1);
     }
+    for (const plane of [halo, haloNext]) gfx.fit(plane, Math.ceil(gridW / (cell < 3 ? 2 : 1)), Math.ceil(gridH / (cell < 3 ? 2 : 1)));
+    gfx.fit(scout, Math.ceil(gridW / 4), Math.ceil(gridH / 4));
+    gfx.fit(near, Math.ceil(gridW / 4), Math.ceil(gridH / 4));
     gfx.fit(tilesRaw, Math.ceil(gridW / TILE), Math.ceil(gridH / TILE));
     gfx.fit(tiles, Math.ceil(gridW / TILE), Math.ceil(gridH / TILE));
     gfx.fit(depth, 1024, 1);
@@ -3209,8 +3510,9 @@ function createBloodEngine(
     }
     gfx.quads("trail", emit, null, drips.width * drips.height, { ...sites, uDrips: drips, uSpan: span(), uBand: band });
 
-    gfx.pass("tiles", tilesRaw, {
+    gfx.pass("scout", scout, {
       ...grid,
+      uZone: zone,
       uState: state,
       uAux: aux,
       uEmit: emit,
@@ -3220,20 +3522,23 @@ function createBloodEngine(
       uFronts: frontData,
       ...finger1,
     });
+    gfx.pass("near", near, { uImage: scout });
+    gfx.pass("tiles", tilesRaw, { uImage: scout });
     gfx.pass("grow", tiles, { uImage: tilesRaw });
 
     if (flow > 0) {
-      gfx.pass("bank", bank, { ...grid, uState: state, uFall: [downX * fall, downY * fall], uDown: [downX, downY], uFrom: film(), uHold: 3.2, uVein: 2.4 }, LIVE);
+      const wetGrid = { ...grid, uNear: near };
+      gfx.pass("bank", bank, { ...wetGrid, uState: state, uFall: [downX * fall, downY * fall], uDown: [downX, downY], uFrom: film(), uHold: 3.2, uVein: 2.4 }, LIVE);
       for (let i = 0; i < steps; i++) {
         if (i === 0) {
           gfx.wipe(flux);
           gfx.wipe(fluxNext);
-          gfx.pass("flux", flux, { ...grid, uState: state, uTension: (flow * gamma) / (6 * cell ** 4), uCap: CAP, uRest: REST, uWet: (flow / cell ** 2) * 900 }, LIVE);
-          gfx.pass("smooth", fluxNext, { ...grid, uFlux: flux, uStep: [1 / gridW, 0], uSigma: Math.max(sigma, 0.5) }, LIVE);
-          gfx.pass("smooth", flux, { ...grid, uFlux: fluxNext, uStep: [0, 1 / gridH], uSigma: Math.max(sigma, 0.5) }, LIVE);
+          gfx.pass("flux", flux, { ...wetGrid, uState: state, uTension: (flow * gamma) / (6 * cell ** 4), uCap: CAP, uRest: REST, uWet: (flow / cell ** 2) * 900 }, LIVE);
+          gfx.pass("smooth", fluxNext, { ...wetGrid, uFlux: flux, uStep: [1 / gridW, 0], uSigma: Math.max(sigma, 0.5) }, LIVE);
+          gfx.pass("smooth", flux, { ...wetGrid, uFlux: fluxNext, uStep: [0, 1 / gridH], uSigma: Math.max(sigma, 0.5) }, LIVE);
         }
         gfx.pass("apply", stateNext, {
-          ...grid,
+          ...wetGrid,
           ...shock,
           uState: state,
           uFlux: flux,
@@ -3284,6 +3589,7 @@ function createBloodEngine(
 
     gfx.pass("drift", auxNext, {
       ...grid,
+      uNear: near,
       ...shock,
       ...finger1,
       uFrom: film(),
@@ -3385,12 +3691,14 @@ function createBloodEngine(
   }
 
   function draw(moving: boolean) {
-    const grid = { uGrid: [gridW, gridH], uCell: cell };
-    for (const plane of [skin, broad, broadNext, tint]) gfx.wipe(plane);
-    gfx.pass("skin", skin, { ...grid, uState: state, uEmit: emit, uTear: tear, uRest: REST, uTorn: torn ? 1 : 0 }, WET);
-    gfx.pass("broad", broadNext, { ...grid, uImage: state, uFirst: 1, uRest: REST }, WET);
-    gfx.pass("broad", broad, { ...grid, uImage: broadNext, uFirst: 0, uRest: REST }, WET);
-    gfx.pass("tint", tint, { ...grid, uState: state }, WET);
+    const grid = { uGrid: [gridW, gridH], uCell: cell, uNear: near };
+    for (const plane of [lean, mass, skin, broad, broadNext, tint]) gfx.wipe(plane);
+    gfx.pass("lean", lean, { ...grid, uState: state, uTear: tear, uRest: REST, uTorn: torn ? 1 : 0 }, SEEN);
+    gfx.pass("mass", mass, { ...grid, uState: state, uEmit: emit }, SEEN);
+    gfx.pass("skin", skin, { ...grid, uLean: lean, uMass: mass }, SEEN);
+    gfx.pass("broad", broadNext, { ...grid, uImage: state, uFirst: 1, uRest: REST }, SEEN);
+    gfx.pass("broad", broad, { ...grid, uImage: broadNext, uFirst: 0, uRest: REST }, SEEN);
+    gfx.pass("tint", tint, { ...grid, uState: state, uMass: mass }, SEEN);
     const inputs = look();
     const surface = {
       ...inputs,
@@ -3406,19 +3714,23 @@ function createBloodEngine(
       uAux: aux,
       uTear: tear,
       uTorn: torn ? 1 : 0,
+      uEdge: edge,
     };
+    gfx.wipe(edge);
+    gfx.pass("edge", edge, { ...surface, uNear: near }, SEEN);
     if (gfx.fit(grain, 256, 256)) gfx.pass("grain", grain, {});
     if (config.bloom > 0) {
-      gfx.wipe(gleam);
-      gfx.pass("gleam", gleam, surface, WET);
-      gfx.pass("halo", haloNext, { uImage: gleam, uStep: [1 / gridW, 0], uCell: cell });
-      gfx.pass("halo", halo, { uImage: haloNext, uStep: [0, 1 / gridH], uCell: cell });
+      for (const plane of [gleam, haloNext, halo]) gfx.wipe(plane);
+      const uTrim = cell < 3 ? cell * cell * 0.0833 : 0;
+      gfx.pass("gleam", gleam, surface, SEEN);
+      gfx.pass("halo", haloNext, { ...grid, uImage: gleam, uStep: [1 / gridW, 0], uTrim }, SEEN);
+      gfx.pass("halo", halo, { ...grid, uImage: haloNext, uStep: [0, 1 / gridH], uTrim }, SEEN);
     }
     gfx.begin();
     const beating = { uRing: ring, uBulge: bulge };
     const full = native && (moving || covered() || bulge + Math.abs(ring[1]) + Math.abs(ring[3]) > 0.0001);
     if (full) gfx.pass("copy", null, { uPage: covered() ? past : page, uSpan: [width, height], uView: [width, height], ...beating });
-    gfx.pass("light", null, { ...surface, ...beating, uFull: full ? 1 : 0 }, WET);
+    gfx.pass("light", null, { ...surface, ...beating, uFull: full ? 1 : 0 }, SEEN);
     drawBeads(inputs);
     if (tide > 0.0005) {
       const y = lineY();
@@ -3460,7 +3772,6 @@ function createBloodEngine(
 
   let shotX = Number.NaN;
   let shotY = Number.NaN;
-  let slow = 0;
   let settling = 0;
 
   function sync(): boolean {
@@ -3524,7 +3835,8 @@ function createBloodEngine(
       running = false;
       return;
     }
-    const delta = clamp((now - last) / 1000, 0, 1 / 24);
+    const passed = (now - last) / 1000;
+    const delta = clamp(passed, 0, 1 / 24);
     last = now;
     if (!active) {
       running = false;
@@ -3551,12 +3863,7 @@ function createBloodEngine(
       running = false;
       return;
     }
-    slow = delta > 0.026 ? slow + 1 : Math.max(slow - 1, 0);
-    if (slow > 45 && quality > 0.6) {
-      slow = 0;
-      quality -= 0.25;
-      syncSize();
-    }
+    const rescaled = keepPace(passed);
     const lean = clamp(config.follow, 0, 1) * 0.5;
     const wantX = pointer.seen ? (pointer.x / width - 0.5) * lean : 0;
     const wantY = pointer.seen ? (pointer.y / height - 0.5) * lean : 0;
@@ -3570,7 +3877,7 @@ function createBloodEngine(
     shownX = scrollX();
     shownY = scrollY();
     const fresh = sync();
-    debt = Math.min(debt + delta * clamp(config.speed, 0, 3), 10 * STEP);
+    debt = Math.min(debt + delta * clamp(config.speed, 0, 3), 8 * STEP);
     const steps = Math.floor(debt / STEP);
     if (steps > 0) {
       debt -= steps * STEP;
@@ -3580,7 +3887,7 @@ function createBloodEngine(
       const lit = healing > 0 && !turn && config.level <= 0 ? 0 : 1;
       mood += (lit - mood) * (1 - Math.exp(-dt * (lit ? 1.1 : 1.8)));
     }
-    if (steps > 0 || fresh || scrolled || moved) draw(scrolled);
+    if (steps > 0 || fresh || scrolled || moved || rescaled) draw(scrolled);
     if (healing > Math.max(config.heal, 0.3) + 0.9 && fronts.length === 0 && tide <= 0 && config.level <= 0 && !turn) {
       finish();
       running = false;
@@ -3596,6 +3903,8 @@ function createBloodEngine(
   function start() {
     if (destroyed || running || !visible || !active || gfx.state() !== "live") return;
     running = true;
+    laps = [];
+    warm = 0;
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }
@@ -4037,9 +4346,12 @@ uniform vec2 uTileUv;
 uniform vec4 uPick;
 void main() {
   ivec2 size = textureSize(uTiles, 0);
-  ivec2 tile = ivec2(gl_InstanceID % size.x, gl_InstanceID / size.x);
+  int id = gl_VertexID / 6;
+  int k = gl_VertexID % 6;
+  k = k > 2 ? k - 2 : k;
+  ivec2 tile = ivec2(id % size.x, id / size.x);
   float on = step(0.5, dot(texelFetch(uTiles, tile, 0), uPick));
-  vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  vec2 corner = vec2(float(k & 1), float(k >> 1));
   vUv = min((vec2(tile) + corner) * uTileUv, vec2(1.0));
   gl_Position = vec4(mix(vec2(-2.0), vUv * uPlace.xy + uPlace.zw, on), 0.0, 1.0);
 }
@@ -4318,7 +4630,7 @@ function createGl(output: HTMLCanvasElement, ready: () => void): Gfx | null {
       }
       const grid = inputs.uGrid as number[];
       bind(entry, { ...all, uTiles: tiles!, uTileUv: [TILE / grid[0], TILE / grid[1]], uPick: pick });
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, tiles!.width * tiles!.height);
+      gl.drawArrays(gl.TRIANGLES, 0, 6 * tiles!.width * tiles!.height);
     },
     quads(name, to, data, count, inputs) {
       if (count === 0) return;
@@ -4333,7 +4645,8 @@ function createGl(output: HTMLCanvasElement, ready: () => void): Gfx | null {
       gl.enable(gl.BLEND);
       gl.blendEquation(to ? gl.MAX : gl.FUNC_ADD);
       gl.blendFunc(gl.ONE, to ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      if (data) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+      else gl.drawArrays(gl.TRIANGLES, 0, 6 * count);
       gl.blendEquation(gl.FUNC_ADD);
       gl.disable(gl.BLEND);
     },
