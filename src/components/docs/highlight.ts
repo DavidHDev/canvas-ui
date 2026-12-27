@@ -111,6 +111,55 @@ const TOKEN_CLASS: Record<string, string> = {
 
 type CodeChild = Parameters<NonNullable<ShikiTransformer["code"]>>[0]["children"][number];
 
+const CHUNK_LINES = 60;
+
+function chunkLines(nodes: CodeChild[]): CodeChild[] {
+  const chunks: CodeChild[] = [];
+  let children: CodeChild[] = [];
+  let lines = 0;
+  const flush = () => {
+    if (children.length === 0) return;
+    chunks.push({
+      type: "element",
+      tagName: "span",
+      properties: { className: ["c"] },
+      children,
+    });
+    children = [];
+    lines = 0;
+  };
+  const visit = (value: string, wrap: (value: string) => CodeChild) => {
+    let start = 0;
+    let at = value.indexOf("\n");
+    while (at !== -1) {
+      if (++lines >= CHUNK_LINES) {
+        children.push(wrap(value.slice(start, at + 1)));
+        start = at + 1;
+        flush();
+      }
+      at = value.indexOf("\n", at + 1);
+    }
+    if (start < value.length) children.push(wrap(value.slice(start)));
+  };
+  for (const node of nodes) {
+    if (node.type === "text") {
+      visit(node.value, (value) => ({ type: "text", value }));
+    } else if (node.type === "element") {
+      const text = node.children
+        .map((child) => (child.type === "text" ? child.value : ""))
+        .join("");
+      visit(text, (value) => ({
+        ...node,
+        children: [{ type: "text", value }],
+      }));
+    } else {
+      children.push(node);
+    }
+  }
+  flush();
+  return chunks.length > 1 ? chunks : nodes;
+}
+
 const compactTokens: ShikiTransformer = {
   code(node) {
     const out: CodeChild[] = [];
@@ -157,7 +206,7 @@ const compactTokens: ShikiTransformer = {
         });
       }
     }
-    node.children = out;
+    node.children = chunkLines(out);
   },
 };
 

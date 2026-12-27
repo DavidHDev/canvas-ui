@@ -1186,6 +1186,11 @@ li:nth-child(3) .featured-video-card strong {
 .docs-code code {
   font-family: var(--font-mono);
 }
+.docs-code .shiki .c {
+  display: block;
+  content-visibility: auto;
+  contain-intrinsic-height: auto 90rem;
+}
 .docs-code .shiki,
 .docs-code .shiki span {
   color: var(--shiki-light);

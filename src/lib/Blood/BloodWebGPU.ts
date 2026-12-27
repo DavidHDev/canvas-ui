@@ -339,6 +339,7 @@ const CAPILLARY = 8;
 const STEP = 1 / 240;
 const QUAD = 8;
 const SITE = 22;
+const SCAN_MS = 1;
 const FINGER = 13;
 const MAX_EMIT = 640;
 const MAX_BEADS = 600;
@@ -484,6 +485,13 @@ fn paint(v: Screen) -> @location(0) vec4f {
   let at = v.uv * u.uView;
   let moved = beatAt(at);
   return vec4f(pageAt(uPage, at + moved, moved), 1.0);
+}
+`;
+
+const CROP_FRAG = `
+@fragment
+fn paint(v: Screen) -> @location(0) vec4f {
+  return tap(uImage, v.uv * u.uCrop.xy + u.uCrop.zw);
 }
 `;
 
@@ -2024,6 +2032,7 @@ const SHADERS = {
   copy: COPY_FRAG,
   shift: SHIFT_FRAG,
   regrid: REGRID_FRAG,
+  crop: CROP_FRAG,
   soft: SOFT_FRAG,
   ink: INK_FRAG,
   feather: FEATHER_FRAG,
@@ -2163,6 +2172,26 @@ function buildMaterial(value: string): Material {
   };
 }
 
+interface Type {
+  size: number;
+  shade: string;
+  bleeds: boolean;
+  color: string;
+  font: string;
+  spacing: string;
+}
+
+interface Branch {
+  next: ChildNode | null;
+  element: Element;
+  paper: Rgb | null;
+  type?: Type | null;
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
 function createBloodEngine(
   elements: BloodElements,
   options: BloodOptions,
@@ -2223,6 +2252,8 @@ function createBloodEngine(
   let past = gfx.plane({ format: "byte", smooth: true });
   let tone = gfx.plane({ format: "byte", smooth: true });
   let zone = gfx.plane({ format: "byte", smooth: true });
+  const toneSheet = gfx.plane({ format: "byte", smooth: true });
+  const zoneSheet = gfx.plane({ format: "byte", smooth: true });
   let pastTone = gfx.plane({ format: "byte", smooth: true });
   let pastZone = gfx.plane({ format: "byte", smooth: true });
   const depth = gfx.plane({ format: "half", smooth: true });
@@ -2231,9 +2262,9 @@ function createBloodEngine(
   let stateNext = gfx.plane({ format: "full", clear: still });
   let aux = gfx.plane({ format: "half", smooth: true });
   let auxNext = gfx.plane({ format: "half", smooth: true });
-  const ink = gfx.plane({ format: "half" });
+  let ink = gfx.plane({ format: "half" });
   const stencil = gfx.plane({ format: "half" });
-  const feather = gfx.plane({ format: "half" });
+  let feather = gfx.plane({ format: "half" });
   const soft = gfx.plane({ format: "half", smooth: true });
   const flux = gfx.plane({ format: "half", smooth: true });
   const fluxNext = gfx.plane({ format: "half", smooth: true });
@@ -2311,6 +2342,12 @@ function createBloodEngine(
     return [size, Math.ceil(width / size) + 1, Math.ceil((height + (width < 900 ? 140 : 0)) / size) + 1];
   }
 
+  function match() {
+    const same = { uMove: [0, 0], uBlank: [0, 0, 0, 0], uStays: [0, 0, 0, 0] };
+    gfx.pass("shift", stateNext, { uImage: state, ...same });
+    gfx.pass("shift", auxNext, { uImage: aux, ...same });
+  }
+
   function regrid() {
     const [size, w, h] = gridOf();
     if (size === cell) return;
@@ -2339,8 +2376,10 @@ function createBloodEngine(
     siteX = nextX;
     siteY = nextY;
     fitPlanes();
+    match();
     layoutDirty = true;
     scannedAt = -10;
+    inkAt = -10;
     debt = Math.max(debt, STEP);
   }
 
@@ -2467,6 +2506,9 @@ function createBloodEngine(
   let ledges: Area[] = [];
   let texts: (Area & { bleeds: boolean; words?: { text: string; pad: number; color: string; font: string; spacing: string } })[] = [];
   let scannedAt = -10;
+  let scannedX = 0;
+  let scannedY = 0;
+  let slidAt = -10;
 
   function paperOf(element: Element | null) {
     const layers: Quad[] = [];
@@ -2484,32 +2526,51 @@ function createBloodEngine(
     return out;
   }
 
+  function layer(under: Rgb | null, style: CSSStyleDeclaration): Rgb | null {
+    if (style.backgroundImage !== "none") return null;
+    const [r, g, b, a] = readColor(style.backgroundColor);
+    if (a === 0) return under;
+    if (a >= 0.99) return [r, g, b];
+    return under && [mix(under[0], r, a), mix(under[1], g, a), mix(under[2], b, a)];
+  }
+
+  function typeOf(element: Element, paper: Rgb): Type | null {
+    const style = getComputedStyle(element);
+    if (style.visibility === "hidden") return null;
+    const size = parseFloat(style.fontSize) || 0;
+    return {
+      size,
+      shade: `rgb(${paper.map(Math.round).join()})`,
+      bleeds: config.text > 0 && size >= 21 && !element.closest(KEEP_NATIVE),
+      color: style.color,
+      font: `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
+      spacing: style.letterSpacing === "normal" ? "0px" : style.letterSpacing,
+    };
+  }
+
   const range = document.createRange();
 
-  function scan() {
-    scannedAt = time;
-    layoutDirty = false;
+  function* survey(): Generator<void> {
     const base = (content ?? output).getBoundingClientRect();
-    const sx = scrollX();
-    const sy = scrollY();
-    const near = height * 0.6;
+    const near = height * 0.8;
     const seen = (rect: DOMRect) =>
       rect.width > 1 && rect.height > 1 && rect.bottom > base.top - near && rect.top < base.top + height + near;
     const area = (rect: DOMRect, round: number, shade: string): Area => ({
-      x: rect.left - base.left + sx,
-      y: rect.top - base.top + sy,
+      x: rect.left - base.left + scrollX(),
+      y: rect.top - base.top + scrollY(),
       width: rect.width,
       height: rect.height,
       round,
       shade,
     });
-    const ground = paperOf(root) ?? [255, 255, 255];
-    dark = luma([toLinear(ground[0]), toLinear(ground[1]), toLinear(ground[2])]) < 0.18;
-    pictures = [];
-    ledges = [];
-    texts = [];
+    const ground = paperOf(root);
+    const shade = ground ?? [255, 255, 255];
+    const images: Area[] = [];
+    const shelves: Area[] = [];
+    const words: typeof texts = [];
     if (config.images > 0) {
       for (const element of root.querySelectorAll<HTMLElement>(PICTURES)) {
+        yield;
         if (element === output || element === source || element.closest("[data-blood-ignore]")) continue;
         let rect = element.getBoundingClientRect();
         if (!seen(rect) || rect.width < 24 || rect.height < 24) continue;
@@ -2528,51 +2589,93 @@ function createBloodEngine(
         const exposed = exposure(element);
         if (!seen(rect) || (!native && exposed === 0)) continue;
         const stop = Math.round(((Math.log2(exposed || 1) + 3.5) / 6) * 255);
-        pictures.push({ ...area(rect, round, `rgb(255,${stop},0)`), image: element });
+        images.push({ ...area(rect, round, `rgb(255,${stop},0)`), image: element });
       }
     }
     if (config.ledges) {
       for (const element of root.querySelectorAll<HTMLElement>(config.ledges)) {
+        yield;
         const rect = element.getBoundingClientRect();
         if (!seen(rect) || rect.width < 28 || rect.width > width * 0.98) continue;
-        ledges.push(area(rect, parseFloat(getComputedStyle(element).borderRadius) || 0, "rgb(128,0,0)"));
+        shelves.push(area(rect, parseFloat(getComputedStyle(element).borderRadius) || 0, "rgb(128,0,0)"));
       }
     }
-    const styles = new Map<Element, { size: number; shade: string; bleeds: boolean; type: { color: string; font: string; spacing: string } } | null>();
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-    while (texts.length < 1200) {
-      const node = walker.nextNode() as Text | null;
-      if (!node) break;
-      const parent = node.parentElement;
-      if (!parent || !node.data.trim()) continue;
-      let style = styles.get(parent);
-      if (style === undefined) {
-        const computed = getComputedStyle(parent);
-        const size = parseFloat(computed.fontSize) || 0;
-        const paper = computed.visibility === "hidden" || parent.closest("script, style, noscript, option") ? null : paperOf(parent);
-        const bleeds = config.text > 0 && size >= 21 && !parent.closest(KEEP_NATIVE);
-        const type = {
-          color: computed.color,
-          font: `${computed.fontStyle} ${computed.fontWeight} ${computed.fontSize} ${computed.fontFamily}`,
-          spacing: computed.letterSpacing === "normal" ? "0px" : computed.letterSpacing,
-        };
-        style = paper ? { size, shade: `rgb(${paper.map(Math.round).join()})`, bleeds, type } : null;
-        styles.set(parent, style);
+    let level: Branch | undefined = { next: root.firstChild, element: root, paper: ground, top: base.top + scrollY() - near, bottom: base.top + scrollY() + height + near, left: -1e9, right: 1e9 };
+    const branches: Branch[] = [level];
+    let visits = 0;
+    while ((level = branches[branches.length - 1]) && words.length < 1200) {
+      if (++visits % 12 === 0) yield;
+      const node: ChildNode | null = level.next;
+      if (!node) {
+        branches.pop();
+        continue;
       }
-      if (!style) continue;
-      range.selectNodeContents(node);
-      const rows = range.getClientRects();
-      const bleeds = style.bleeds && (native || rows.length === 1);
-      for (const rect of rows) {
-        if (!seen(rect)) continue;
-        const pad = style.size * 0.14;
-        texts.push({
-          ...area(new DOMRect(rect.left - pad, rect.top - 1, rect.width + pad * 2, rect.height + 2), 0, style.shade),
-          bleeds,
-          words: native || !bleeds ? undefined : { text: node.data.trim(), pad, ...style.type },
-        });
+      level.next = node.nextSibling;
+      if (node instanceof Text) {
+        if (!level.paper || !node.data.trim()) continue;
+        if (level.type === undefined) level.type = typeOf(level.element, level.paper);
+        const { type } = level;
+        if (!type) continue;
+        range.selectNodeContents(node);
+        const rows = range.getClientRects();
+        const sx = scrollX();
+        const sy = scrollY();
+        const bleeds = type.bleeds && (native || rows.length === 1);
+        for (const rect of rows) {
+          if (rect.width <= 1 || rect.height <= 1 || rect.bottom + sy <= level.top || rect.top + sy >= level.bottom || rect.right + sx <= level.left || rect.left + sx >= level.right) continue;
+          const pad = type.size * 0.14;
+          words.push({
+            ...area(new DOMRect(rect.left - pad, rect.top - 1, rect.width + pad * 2, rect.height + 2), 0, type.shade),
+            bleeds,
+            words: native || !bleeds ? undefined : { text: node.data.trim(), pad, color: type.color, font: type.font, spacing: type.spacing },
+          });
+        }
+        continue;
       }
+      if (!(node instanceof Element) || !node.firstChild || node.matches("script, style, noscript, option")) continue;
+      const rect = node.getBoundingClientRect();
+      const sx = scrollX();
+      const sy = scrollY();
+      if (rect.height > 0) {
+        if (rect.top + sy >= level.bottom) continue;
+        if (rect.bottom + sy <= level.top && rect.top + sy + node.scrollHeight <= level.top) continue;
+      }
+      const style = getComputedStyle(node);
+      if (style.display === "none") continue;
+      const clips = style.display !== "contents" && style.display !== "inline" && (style.overflowX !== "visible" || style.overflowY !== "visible");
+      const branch: Branch = {
+        next: node.firstChild,
+        element: node,
+        paper: layer(level.paper, style),
+        top: clips ? Math.max(level.top, rect.top + sy) : level.top,
+        bottom: clips ? Math.min(level.bottom, rect.bottom + sy) : level.bottom,
+        left: clips ? Math.max(level.left, rect.left + sx) : level.left,
+        right: clips ? Math.min(level.right, rect.right + sx) : level.right,
+      };
+      if (branch.bottom > branch.top && branch.right > branch.left) branches.push(branch);
     }
+    dark = luma([toLinear(shade[0]), toLinear(shade[1]), toLinear(shade[2])]) < 0.18;
+    pictures = images;
+    ledges = shelves;
+    texts = words;
+  }
+
+  let sweep: Generator<void> | null = null;
+
+  function scan(budget = Infinity) {
+    if (!sweep || budget === Infinity) {
+      scannedAt = time;
+      scannedX = scrollX();
+      scannedY = scrollY();
+      layoutDirty = false;
+      sweep = survey();
+    }
+    const until = performance.now() + budget;
+    while (!sweep.next().done) {
+      if (performance.now() >= until) return false;
+    }
+    sweep = null;
+    return true;
   }
 
   const known = new WeakMap<HTMLElement, number>();
@@ -2667,9 +2770,31 @@ function createBloodEngine(
     }
   }
 
-  function raster() {
+  const sheet = { x: 0, y: 0, columns: 0, rows: 0, spare: 0, cell: 0 };
+
+  function crop() {
     const w = Math.ceil(gridW * cell);
     const h = Math.ceil(gridH * cell);
+    const uCrop = [1, gridH / sheet.rows, 0, (originY - sheet.y) / sheet.rows];
+    gfx.fit(tone, w, h);
+    gfx.fit(zone, w, h);
+    gfx.pass("crop", tone, { uImage: toneSheet, uCrop });
+    gfx.pass("crop", zone, { uImage: zoneSheet, uCrop });
+  }
+
+  function place() {
+    const near = sheet.cell === cell && sheet.columns === gridW && sheet.rows === gridH + sheet.spare * 2;
+    if (near && originX === sheet.x && originY >= sheet.y && originY <= sheet.y + sheet.spare * 2) crop();
+    else raster();
+  }
+
+  function raster() {
+    const spare = Math.max(Math.min(Math.ceil(gridH * 0.4), Math.floor((8192 / cell - gridH) / 2)), 0);
+    const rows = gridH + spare * 2;
+    const top = originY - spare;
+    Object.assign(sheet, { x: originX, y: top, columns: gridW, rows, spare, cell });
+    const w = Math.ceil(gridW * cell);
+    const h = Math.ceil(rows * cell);
     for (const ctx of [tones, zones]) {
       if (ctx.canvas.width !== w || ctx.canvas.height !== h) {
         ctx.canvas.width = w;
@@ -2678,11 +2803,11 @@ function createBloodEngine(
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, w, h);
       const k = w / (gridW * cell);
-      ctx.setTransform(k, 0, 0, h / (gridH * cell), -originX * cell * k, (-originY * cell * h) / (gridH * cell));
+      ctx.setTransform(k, 0, 0, h / (rows * cell), -originX * cell * k, (-top * cell * h) / (rows * cell));
     }
     zones.globalCompositeOperation = "source-over";
     zones.fillStyle = "#000";
-    zones.fillRect(originX * cell, originY * cell, gridW * cell, gridH * cell);
+    zones.fillRect(originX * cell, top * cell, gridW * cell, rows * cell);
     trace(zones, ledges);
     trace(zones, pictures);
     trace(tones, texts);
@@ -2720,8 +2845,9 @@ function createBloodEngine(
         zones.fillRect(seat - wide, foot - wide, wide * 2, wide * 2);
       }
     }
-    gfx.send(tone, tones.canvas);
-    gfx.send(zone, zones.canvas);
+    gfx.send(toneSheet, tones.canvas);
+    gfx.send(zoneSheet, zones.canvas);
+    crop();
   }
 
   const span = (): [number, number] => [gridW * cell, gridH * cell];
@@ -2744,8 +2870,17 @@ function createBloodEngine(
     };
   }
 
-  function makeInk() {
+  let inkAt = -10;
+  let inkOwed = false;
+
+  function soften() {
     gfx.pass("soft", soft, { uPage: page, uView: [width, height], uShift: shift(), uCell: cell });
+  }
+
+  function makeInk() {
+    inkAt = time;
+    inkOwed = false;
+    soften();
     gfx.pass("ink", stencil, {
       uPage: page,
       uTone: tone,
@@ -2770,6 +2905,7 @@ function createBloodEngine(
     originX = Math.floor(scrollX() / cell);
     originY = Math.floor(scrollY() / cell);
     for (const plane of [state, stateNext, aux, auxNext, flux, fluxNext, bank, drips, dripsNext, finger, fingerNext, emit, tear]) gfx.wipe(plane);
+    inkAt = -10;
     filmX = originX;
     filmY = originY;
     siteX = Math.floor((filmX * cell) / SITE);
@@ -2785,6 +2921,7 @@ function createBloodEngine(
     reset();
     painted = true;
     layoutDirty = true;
+    scannedAt = -10;
   }
 
   function finish() {
@@ -3187,7 +3324,7 @@ function createBloodEngine(
       now.cover = null;
       now.phase = "fall";
       now.time = 0;
-      for (const plane of [state, aux]) gfx.wipe(plane);
+      for (const plane of [state, stateNext, aux, auxNext]) gfx.wipe(plane);
       fronts = fronts.filter((front) => front === owned);
       raster();
       makeInk();
@@ -3643,6 +3780,7 @@ function createBloodEngine(
     const nextX = Math.floor(scrollX() / cell);
     const nextY = Math.floor(scrollY() / cell);
     let fresh = false;
+    let scanned = false;
     if (depthDirty) {
       gfx.pass("depth", depth, absorb());
       depthDirty = false;
@@ -3657,6 +3795,9 @@ function createBloodEngine(
       [state, stateNext] = [stateNext, state];
       gfx.pass("shift", auxNext, { uImage: aux, uMove: move, uBlank: [0, 0, 0, 0], uStays: [0, 0, 0, stays ? 1 : 0] });
       [aux, auxNext] = [auxNext, aux];
+      match();
+      gfx.pass("shift", feather, { uImage: ink, uMove: move, uBlank: [0, 1, 0, 0], uStays: [0, 0, 0, 0] });
+      [ink, feather] = [feather, ink];
       if (!stays) {
         filmX += move[0];
         filmY += move[1];
@@ -3671,9 +3812,12 @@ function createBloodEngine(
       }
       fresh = true;
     }
-    if (layoutDirty && (time - scannedAt > 0.2 || turn?.phase === "wait")) {
-      scan();
-      fresh = true;
+    const rushed = scannedAt < 0 || turn?.phase === "wait";
+    const strayed = Math.hypot(scrollX() - scannedX, scrollY() - scannedY) > height * 0.3;
+    const rest = time - slidAt < 0.15 && !strayed ? 0.8 : 0.2;
+    if (sweep || (layoutDirty && (time - scannedAt > rest || rushed))) {
+      scanned = scan(rushed ? Infinity : SCAN_MS);
+      fresh ||= scanned;
     }
     if (painted) {
       painted = false;
@@ -3687,8 +3831,14 @@ function createBloodEngine(
       fresh = true;
     }
     if (fresh) {
-      raster();
-      if (!covered()) makeInk();
+      if (scanned) raster();
+      else place();
+    }
+    if ((fresh || inkOwed) && !covered()) {
+      if (time - slidAt < 0.15 && time - inkAt < 0.1) {
+        inkOwed = true;
+        if (fresh) soften();
+      } else makeInk();
     }
     return fresh;
   }
@@ -3739,6 +3889,7 @@ function createBloodEngine(
       gazeY += (wantY - gazeY) * ease;
     }
     const scrolled = scrollX() !== shownX || scrollY() !== shownY;
+    if (scrolled) slidAt = time;
     shownX = scrollX();
     shownY = scrollY();
     const fresh = sync();
@@ -3758,7 +3909,7 @@ function createBloodEngine(
       running = false;
       return;
     }
-    if (time > settleAt && !painted && !scrolled && !moved && fronts.every((front) => front.held)) {
+    if (time > settleAt && !painted && !scrolled && !moved && !sweep && fronts.every((front) => front.held)) {
       running = false;
       return;
     }
@@ -4192,7 +4343,7 @@ const WIDTHS: Record<string, number> = {};
 for (const [width, names] of [
   [2, "uBase uDown uFall uField uFrom uGaze uGrid uMove uOrigin uReach uSea uSeed uShift uSlide uSpan uStep uTileUv uView"],
   [3, "uDeepest uFloor uPaper uShallow"],
-  [4, "uAbsorbA uAbsorbB uAbsorbC uBlank uBrush uForce uPick uPlace uPoke uRing uStays uTouch"],
+  [4, "uAbsorbA uAbsorbB uAbsorbC uBlank uBrush uForce uPick uPlace uPoke uRing uStays uTouch uCrop"],
   [16, "uHits"],
   [32, "uFronts"],
   [256, "uPoints"],
@@ -4236,7 +4387,7 @@ const FORMATS: Record<PlaneFormat, GPUTextureFormat> = { full: "rgba32float", ha
 const WRITES: Record<PlaneFormat | "screen", string[]> = {
   full: ["shift", "regrid", "apply", "drip", "finger", "melt"],
   half: ["depth", "shift", "regrid", "soft", "ink", "feather", "flux", "smooth", "bank", "drift", "tear", "lean", "mass", "skin", "edge", "broad", "tint", "gleam", "halo", "wave", "emit", "trail"],
-  byte: ["scout", "near", "tiles", "grow", "grain"],
+  byte: ["crop", "scout", "near", "tiles", "grow", "grain"],
   screen: ["copy", "light", "bead", "lake", "film"],
 };
 const NOTHING: Quad = [0, 0, 0, 0];
