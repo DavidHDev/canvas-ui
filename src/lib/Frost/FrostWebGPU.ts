@@ -1071,6 +1071,8 @@ export function createFrost(
     pointerOn = false;
     prevPointerX = pointerX;
     prevPointerY = pointerY;
+    // Drop stale queued melts, keeping only the most recent one.
+    queuedMelts.splice(0, queuedMelts.length - 1);
   }
 
   function onVisibilityChange() {
@@ -1132,7 +1134,9 @@ export function createFrost(
   return {
     melt(x, y) {
       if (destroyed || reducedMotion) return;
-      if (queuedMelts.length >= MAX_PENDING_MELTS) queuedMelts.shift();
+      // Offscreen or hidden, only the latest input is worth replaying.
+      if (!visible || document.hidden) queuedMelts.length = 0;
+      else if (queuedMelts.length >= MAX_PENDING_MELTS) queuedMelts.shift();
       queuedMelts.push([x, y]);
       activeUntil = performance.now() + refreezeDelayMs();
       start();
