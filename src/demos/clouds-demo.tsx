@@ -130,6 +130,7 @@ const CONTROLS = {
     when: onPage,
   }),
   quality: scrub("Render scale", 1, { min: 0.2, max: 1, step: 0.05, group: "Fog", advanced: true }),
+  mouseTracking: scrub("Mouse Tracking", 0.5, { min: 0.0, max: 1, step: 0.05, group: "Mouse", advanced: true }),
 };
 
 const PRESETS = presets(CONTROLS, [
