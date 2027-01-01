@@ -39,6 +39,7 @@ export interface CloudsOptions {
   refraction?: number;
   fogBlur?: number;
   quality?: number;
+  mouseTracking?: number;
 }
 
 export interface CloudsElements {
@@ -89,6 +90,7 @@ const DEFAULTS: Required<CloudsOptions> = {
   refraction: 0,
   fogBlur: 0,
   quality: 1,
+  mouseTracking: 0.5,
 };
 
 const REST = 128 / 255;
@@ -502,7 +504,7 @@ export function createClouds(
   if (htmlInCanvas) prepareHtmlInCanvas(source!, content!);
 
   let contentDirty = false;
-  let wake = () => {};
+  let wake = () => { };
 
   if (htmlInCanvas) {
     paintable!.onpaint = () => {
@@ -511,7 +513,7 @@ export function createClouds(
         drawHtmlInCanvas(source!, sourceCtx!, content!, true);
         contentDirty = true;
         wake();
-      } catch {}
+      } catch { }
     };
   }
 
@@ -825,10 +827,10 @@ export function createClouds(
     gl!.bindFramebuffer(gl!.FRAMEBUFFER, null);
   }
 
-  let pointerX = 0.5;
-  let pointerY = 0.5;
-  let prevPointerX = 0.5;
-  let prevPointerY = 0.5;
+  let pointerX = config.mouseTracking;
+  let pointerY = config.mouseTracking;
+  let prevPointerX = config.mouseTracking;
+  let prevPointerY = config.mouseTracking;
   let hasPointer = false;
   let lastPointerMove = -1e9;
   let burst = false;
@@ -1111,11 +1113,14 @@ export function createClouds(
     hasPointer = false;
   }
 
-  window.addEventListener("pointermove", onPointerMove, { passive: true });
-  window.addEventListener("pointerdown", onPointerDown, { passive: true });
-  document.documentElement.addEventListener("pointerleave", onPointerLeave, {
-    passive: true,
-  });
+  if (config.mouseTracking > 0.0) {
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
+    window.addEventListener("pointerdown", onPointerDown, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onPointerLeave, {
+      passive: true,
+    });
+  }
+
   content?.addEventListener("scroll", start, { passive: true });
 
   let themeTimer = 0;
